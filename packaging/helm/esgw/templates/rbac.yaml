@@ -1,0 +1,66 @@
+{{- if and (ne .Values.disco.enabled "off") (eq (len .Values.disco.namespaces) 0) }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "esgw.rbacName" . }}
+  labels:
+    {{- include "esgw.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "esgw.rbacName" . }}
+  labels:
+    {{- include "esgw.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "esgw.rbacName" . }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "esgw.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+{{- else if and (ne .Values.disco.enabled "off") (gt (len .Values.disco.namespaces) 0) }}
+{{- range $index, $namespace := .Values.disco.namespaces }}
+{{- if gt $index 0 }}
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "esgw.rbacName" $ }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "esgw.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "esgw.rbacName" $ }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "esgw.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "esgw.rbacName" $ }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "esgw.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

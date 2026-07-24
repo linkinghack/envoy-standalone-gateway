@@ -1,0 +1,12 @@
+{{- if and .Values.bootstrap.initialAdminPassword .Values.bootstrap.existingSecret -}}
+{{- fail "bootstrap.initialAdminPassword and bootstrap.existingSecret are mutually exclusive" -}}
+{{- end -}}
+{{- if and .Values.persistence.existingClaim (not .Values.persistence.enabled) -}}
+{{- fail "persistence.enabled must be true when persistence.existingClaim is set" -}}
+{{- end -}}
+{{- if and .Values.persistence.enabled (gt (int .Values.replicaCount) 1) -}}
+{{- fail "persistence is single-instance; set replicaCount=1 or disable persistence" -}}
+{{- end -}}
+{{- if and .Values.initialConfig.enabled (not .Values.initialConfig.content) -}}
+{{- fail "initialConfig.content is required when initialConfig.enabled=true" -}}
+{{- end -}}

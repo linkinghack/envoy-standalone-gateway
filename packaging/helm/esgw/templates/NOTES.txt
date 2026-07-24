@@ -1,0 +1,15 @@
+Envoy Standalone Gateway is installed in {{ .Release.Namespace }}.
+
+Management service:
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "esgw.fullname" . }} 8080:{{ .Values.service.management.port }}
+  http://127.0.0.1:8080/
+
+Gateway service:
+  service/{{ include "esgw.fullname" . }}-gateway port {{ .Values.service.gateway.port }}
+
+{{- if not .Values.persistence.enabled }}
+WARNING: persistence.enabled=false; configuration, accounts and certificates are lost when the Pod is replaced.
+{{- end }}
+{{- if not (or .Values.bootstrap.initialAdminPassword .Values.bootstrap.existingSecret) }}
+No initial admin password was configured. Complete bootstrap through the local port-forward within 30 minutes.
+{{- end }}

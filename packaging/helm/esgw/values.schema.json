@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["replicaCount", "image", "envoy", "service", "disco", "persistence", "initialConfig", "bootstrap", "resources"],
+  "properties": {
+    "replicaCount": {"type": "integer", "minimum": 1},
+    "nameOverride": {"type": "string"},
+    "fullnameOverride": {"type": "string"},
+    "image": {"$ref": "#/$defs/image"},
+    "envoy": {
+      "type": "object", "additionalProperties": false, "required": ["image", "resources"],
+      "properties": {"image": {"$ref": "#/$defs/image"}, "resources": {"type": "object"}}
+    },
+    "imagePullSecrets": {"type": "array", "items": {"type": "object"}},
+    "serviceAccount": {
+      "type": "object", "additionalProperties": false, "required": ["create", "name", "annotations"],
+      "properties": {"create": {"type": "boolean"}, "name": {"type": "string"}, "annotations": {"type": "object"}}
+    },
+    "podAnnotations": {"type": "object"},
+    "podLabels": {"type": "object"},
+    "podSecurityContext": {"type": "object"},
+    "containerSecurityContext": {"type": "object"},
+    "resources": {"type": "object"},
+    "service": {
+      "type": "object", "additionalProperties": false, "required": ["management", "gateway"],
+      "properties": {
+        "management": {"$ref": "#/$defs/port"},
+        "gateway": {"$ref": "#/$defs/port"}
+      }
+    },
+    "disco": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "namespaces", "resyncInterval", "cacheSyncTimeout"],
+      "properties": {
+        "enabled": {"enum": ["auto", "on", "off"]},
+        "namespaces": {"type": "array", "maxItems": 32, "uniqueItems": true, "items": {"type": "string", "pattern": "^[a-z0-9](?:[-a-z0-9]*[a-z0-9])?$", "maxLength": 63}},
+        "resyncInterval": {"type": "string", "pattern": "^(?:[0-9]+(?:\\.[0-9]+)?(?:ns|us|µs|ms|s|m|h))+$"},
+        "cacheSyncTimeout": {"type": "string", "pattern": "^(?:[0-9]+(?:\\.[0-9]+)?(?:ns|us|µs|ms|s|m|h))+$"}
+      }
+    },
+    "persistence": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "existingClaim", "storageClass", "accessModes", "size", "annotations"],
+      "properties": {
+        "enabled": {"type": "boolean"}, "existingClaim": {"type": "string"}, "storageClass": {"type": "string"},
+        "accessModes": {"type": "array", "minItems": 1, "items": {"enum": ["ReadWriteOnce", "ReadOnlyMany", "ReadWriteMany", "ReadWriteOncePod"]}},
+        "size": {"type": "string", "pattern": "^[1-9][0-9]*(?:Ei|Pi|Ti|Gi|Mi|Ki)$"}, "annotations": {"type": "object"}
+      }
+    },
+    "initialConfig": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "content"],
+      "properties": {"enabled": {"type": "boolean"}, "content": {"type": "string"}}
+    },
+    "bootstrap": {
+      "type": "object", "additionalProperties": false, "required": ["initialAdminPassword", "existingSecret", "existingSecretKey"],
+      "properties": {"initialAdminPassword": {"type": "string", "anyOf": [{"maxLength": 0}, {"minLength": 12}]}, "existingSecret": {"type": "string"}, "existingSecretKey": {"type": "string", "minLength": 1}}
+    },
+    "probes": {
+      "type": "object", "additionalProperties": false, "required": ["startup", "readiness", "liveness"],
+      "properties": {
+        "startup": {"$ref": "#/$defs/probe"}, "readiness": {"$ref": "#/$defs/probe"}, "liveness": {"$ref": "#/$defs/probe"}
+      }
+    },
+    "podDisruptionBudget": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "minAvailable"],
+      "properties": {"enabled": {"type": "boolean"}, "minAvailable": {"oneOf": [{"type": "integer", "minimum": 0}, {"type": "string", "pattern": "^(?:100|[1-9]?[0-9])%$"}]}}
+    },
+    "networkPolicy": {
+      "type": "object", "additionalProperties": false, "required": ["enabled", "ingress"],
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "ingress": {
+          "type": "object", "additionalProperties": false, "required": ["managementFrom", "gatewayFrom"],
+          "properties": {"managementFrom": {"type": "array", "items": {"type": "object"}}, "gatewayFrom": {"type": "array", "items": {"type": "object"}}}
+        }
+      }
+    },
+    "nodeSelector": {"type": "object"},
+    "tolerations": {"type": "array"},
+    "affinity": {"type": "object"},
+    "topologySpreadConstraints": {"type": "array"},
+    "priorityClassName": {"type": "string"},
+    "terminationGracePeriodSeconds": {"type": "integer", "minimum": 1}
+  },
+  "$defs": {
+    "image": {
+      "type": "object", "additionalProperties": false, "required": ["repository", "tag", "pullPolicy"],
+      "properties": {"repository": {"type": "string", "minLength": 1}, "tag": {"type": "string"}, "pullPolicy": {"enum": ["Always", "IfNotPresent", "Never"]}}
+    },
+    "port": {
+      "type": "object", "additionalProperties": false, "required": ["type", "port"],
+      "properties": {"type": {"enum": ["ClusterIP", "NodePort", "LoadBalancer"]}, "port": {"type": "integer", "minimum": 1, "maximum": 65535}}
+    },
+    "probe": {
+      "type": "object", "additionalProperties": false, "required": ["periodSeconds", "failureThreshold"],
+      "properties": {"periodSeconds": {"type": "integer", "minimum": 1}, "failureThreshold": {"type": "integer", "minimum": 1}}
+    }
+  }
+}

@@ -1,0 +1,134 @@
+replicaCount: 1
+
+nameOverride: ""
+fullnameOverride: ""
+
+image:
+  repository: ghcr.io/linkinghack/envoy-standalone-gateway
+  tag: ""
+  pullPolicy: IfNotPresent
+
+envoy:
+  image:
+    repository: envoyproxy/envoy
+    tag: v1.39.0
+    pullPolicy: IfNotPresent
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: "1"
+      memory: 512Mi
+
+imagePullSecrets: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 96Mi
+  limits:
+    cpu: 500m
+    memory: 384Mi
+
+service:
+  management:
+    type: ClusterIP
+    port: 8080
+  gateway:
+    type: ClusterIP
+    port: 10080
+
+disco:
+  enabled: auto
+  namespaces: []
+  resyncInterval: 10m
+  cacheSyncTimeout: 30s
+
+persistence:
+  enabled: false
+  existingClaim: ""
+  storageClass: ""
+  accessModes: [ReadWriteOnce]
+  size: 1Gi
+  annotations: {}
+
+initialConfig:
+  enabled: true
+  content: |
+    apiVersion: esgw/v1alpha1
+    kind: Listener
+    metadata: {name: gateway}
+    spec: {address: 0.0.0.0, port: 10080, protocol: HTTP}
+    ---
+    apiVersion: esgw/v1alpha1
+    kind: Route
+    metadata: {name: gateway}
+    spec:
+      listeners: [gateway]
+      hostnames: ["*"]
+      rules:
+        - match: {path: {prefix: /}}
+          backends: [{upstream: placeholder}]
+    ---
+    apiVersion: esgw/v1alpha1
+    kind: Upstream
+    metadata: {name: placeholder}
+    spec:
+      endpoints: [{address: 127.0.0.1, port: 65535}]
+
+bootstrap:
+  initialAdminPassword: ""
+  existingSecret: ""
+  existingSecretKey: initial-admin-password
+
+probes:
+  startup:
+    periodSeconds: 2
+    failureThreshold: 30
+  readiness:
+    periodSeconds: 5
+    failureThreshold: 3
+  liveness:
+    periodSeconds: 10
+    failureThreshold: 3
+
+podDisruptionBudget:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: false
+  ingress:
+    managementFrom: []
+    gatewayFrom: []
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+priorityClassName: ""
+terminationGracePeriodSeconds: 30

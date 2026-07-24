@@ -1,0 +1,12 @@
+apiVersion: v2
+name: esgw
+description: Envoy Standalone Gateway management and data plane sidecars
+type: application
+version: 0.1.0
+appVersion: "dev"
+kubeVersion: ">=1.21.0-0"
+home: https://github.com/linkinghack/envoy-standalone-gateway
+sources:
+  - https://github.com/linkinghack/envoy-standalone-gateway
+annotations:
+  artifacthub.io/license: AGPL-3.0-only

@@ -1,0 +1,360 @@
+---
+# Source: esgw/templates/serviceaccount.yaml
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: esgw-esgw
+  namespace: esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+automountServiceAccountToken: true
+---
+# Source: esgw/templates/configmap.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: esgw-esgw
+  namespace: esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+data:
+  esgw.yaml: |
+    dataDir: /var/lib/esgw
+    deliver:
+      mode: xds
+      xds:
+        listen: 127.0.0.1:18000
+        nodeID: "esgw-esgw"
+        nodeCluster: esgw
+        adminAddress: 127.0.0.1:9901
+      static:
+        outputPath: /var/lib/esgw/envoy/envoy.yaml
+    proc:
+      enabled: false
+    api:
+      listen: 0.0.0.0:8080
+      topology: sidecar
+    disco:
+      enabled: auto
+      namespaces:
+        []
+      resyncInterval: 10m
+      cacheSyncTimeout: 30s
+  envoy.yaml: |
+    node:
+      id: "esgw-esgw"
+      cluster: esgw
+    admin:
+      address:
+        socket_address:
+          address: 127.0.0.1
+          port_value: 9901
+    dynamic_resources:
+      ads_config:
+        api_type: GRPC
+        transport_api_version: V3
+        grpc_services:
+          - envoy_grpc: {cluster_name: esgw_xds}
+      cds_config: {resource_api_version: V3, ads: {}}
+      lds_config: {resource_api_version: V3, ads: {}}
+    static_resources:
+      clusters:
+        - name: esgw_xds
+          type: STATIC
+          connect_timeout: 5s
+          lb_policy: ROUND_ROBIN
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config:
+                http2_protocol_options: {}
+          load_assignment:
+            cluster_name: esgw_xds
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: 127.0.0.1
+                          port_value: 18000
+  initial-gateway.yaml: |
+    apiVersion: esgw/v1alpha1
+    kind: Listener
+    metadata: {name: gateway}
+    spec: {address: 0.0.0.0, port: 10080, protocol: HTTP}
+    ---
+    apiVersion: esgw/v1alpha1
+    kind: Route
+    metadata: {name: gateway}
+    spec:
+      listeners: [gateway]
+      hostnames: ["*"]
+      rules:
+        - match: {path: {prefix: /}}
+          backends: [{upstream: placeholder}]
+    ---
+    apiVersion: esgw/v1alpha1
+    kind: Upstream
+    metadata: {name: placeholder}
+    spec:
+      endpoints: [{address: 127.0.0.1, port: 65535}]
+---
+# Source: esgw/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: esgw-esgw-esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+rules:
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["discovery.k8s.io"]
+    resources: ["endpointslices"]
+    verbs: ["get", "list", "watch"]
+---
+# Source: esgw/templates/rbac.yaml
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: esgw-esgw-esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: esgw-esgw-esgw
+subjects:
+  - kind: ServiceAccount
+    name: esgw-esgw
+    namespace: esgw
+---
+# Source: esgw/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: esgw-esgw
+  namespace: esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+  ports:
+    - name: management
+      port: 8080
+      targetPort: management
+      protocol: TCP
+---
+# Source: esgw/templates/service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: esgw-esgw-gateway
+  namespace: esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+  ports:
+    - name: gateway
+      port: 10080
+      targetPort: gateway
+      protocol: TCP
+---
+# Source: esgw/templates/deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: esgw-esgw
+  namespace: esgw
+  labels:
+    helm.sh/chart: esgw-0.1.0
+    app.kubernetes.io/name: esgw
+    app.kubernetes.io/instance: esgw
+    app.kubernetes.io/version: "dev"
+    app.kubernetes.io/managed-by: Helm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: esgw
+      app.kubernetes.io/instance: esgw
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      annotations:
+        checksum/config: 9a65e23f7bea1b21b56abea4bc8d154580716a2f6fd8a93bfcbb76941c97c65c
+      labels:
+        app.kubernetes.io/name: esgw
+        app.kubernetes.io/instance: esgw
+    spec:
+      serviceAccountName: esgw-esgw
+      automountServiceAccountToken: true
+      securityContext:
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+        runAsGroup: 65532
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: initialize-config
+          image: "envoyproxy/envoy:v1.39.0"
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              mkdir -p /var/lib/esgw/config.d
+              if [ ! -e /var/lib/esgw/native.yaml ] && ! find /var/lib/esgw/config.d -maxdepth 1 -type f \( -name '*.yaml' -o -name '*.yml' \) | grep -q .; then
+                cp /bootstrap/initial-gateway.yaml /var/lib/esgw/config.d/gateway.yaml
+              fi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          resources:
+            requests: {cpu: 5m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/esgw
+            - name: config
+              mountPath: /bootstrap
+              readOnly: true
+      containers:
+        - name: esgw
+          image: "ghcr.io/linkinghack/envoy-standalone-gateway:dev"
+          imagePullPolicy: IfNotPresent
+          args: ["serve", "-c", "/etc/esgw/esgw.yaml"]
+          ports:
+            - name: management
+              containerPort: 8080
+              protocol: TCP
+            - name: xds
+              containerPort: 18000
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          resources:
+            limits:
+              cpu: 500m
+              memory: 384Mi
+            requests:
+              cpu: 50m
+              memory: 96Mi
+          startupProbe:
+            httpGet: {path: /readyz, port: management}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: {path: /readyz, port: management}
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /healthz, port: management}
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/esgw
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/esgw
+            - name: run
+              mountPath: /run/esgw
+        - name: envoy
+          image: "envoyproxy/envoy:v1.39.0"
+          imagePullPolicy: IfNotPresent
+          command: ["envoy"]
+          args: ["-c", "/etc/envoy/envoy.yaml", "--log-level", "info"]
+          ports:
+            - name: gateway
+              containerPort: 10080
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+              - ALL
+            readOnlyRootFilesystem: true
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          startupProbe:
+            exec:
+              command: ["/usr/bin/bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9901; printf 'GET /ready HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3"]
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            exec:
+              command: ["/usr/bin/bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9901; printf 'GET /ready HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3"]
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["/usr/bin/bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/9901; printf 'GET /server_info HTTP/1.1\\r\\nHost: 127.0.0.1\\r\\nConnection: close\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3"]
+            periodSeconds: 10
+            failureThreshold: 3
+          volumeMounts:
+            - name: config
+              mountPath: /etc/envoy
+              readOnly: true
+            - name: envoy-tmp
+              mountPath: /tmp
+      terminationGracePeriodSeconds: 30
+      volumes:
+        - name: config
+          configMap:
+            name: esgw-esgw
+        - name: data
+          emptyDir: {}
+        - name: run
+          emptyDir: {medium: Memory, sizeLimit: 16Mi}
+        - name: envoy-tmp
+          emptyDir: {sizeLimit: 64Mi}

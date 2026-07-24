@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "esgw.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "esgw.labels" . | nindent 4 }}
+data:
+  esgw.yaml: |
+    dataDir: /var/lib/esgw
+    deliver:
+      mode: xds
+      xds:
+        listen: 127.0.0.1:18000
+        nodeID: {{ include "esgw.fullname" . | quote }}
+        nodeCluster: esgw
+        adminAddress: 127.0.0.1:9901
+      static:
+        outputPath: /var/lib/esgw/envoy/envoy.yaml
+    proc:
+      enabled: false
+    api:
+      listen: 0.0.0.0:8080
+      topology: sidecar
+    disco:
+      enabled: {{ .Values.disco.enabled }}
+      namespaces:
+        {{- toYaml .Values.disco.namespaces | nindent 8 }}
+      resyncInterval: {{ .Values.disco.resyncInterval }}
+      cacheSyncTimeout: {{ .Values.disco.cacheSyncTimeout }}
+  envoy.yaml: |
+    node:
+      id: {{ include "esgw.fullname" . | quote }}
+      cluster: esgw
+    admin:
+      address:
+        socket_address:
+          address: 127.0.0.1
+          port_value: 9901
+    dynamic_resources:
+      ads_config:
+        api_type: GRPC
+        transport_api_version: V3
+        grpc_services:
+          - envoy_grpc: {cluster_name: esgw_xds}
+      cds_config: {resource_api_version: V3, ads: {}}
+      lds_config: {resource_api_version: V3, ads: {}}
+    static_resources:
+      clusters:
+        - name: esgw_xds
+          type: STATIC
+          connect_timeout: 5s
+          lb_policy: ROUND_ROBIN
+          typed_extension_protocol_options:
+            envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+              "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+              explicit_http_config:
+                http2_protocol_options: {}
+          load_assignment:
+            cluster_name: esgw_xds
+            endpoints:
+              - lb_endpoints:
+                  - endpoint:
+                      address:
+                        socket_address:
+                          address: 127.0.0.1
+                          port_value: 18000
+  {{- if .Values.initialConfig.enabled }}
+  initial-gateway.yaml: |
+    {{- .Values.initialConfig.content | nindent 4 }}
+  {{- end }}
