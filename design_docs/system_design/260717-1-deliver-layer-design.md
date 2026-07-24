@@ -429,7 +429,7 @@ type Status struct {
 }
 
 type Event struct {
-    Kind    EventKind   // Applied | Nacked | HotRestartFailed | SupervisorDegraded
+    Kind    EventKind   // Applied | Confirmed | Nacked | HotRestartFailed | SupervisorDegraded
     Version string
     Detail  string      // Nacked: type_url + nonce + envoy error_detail 原文；
                        // HotRestartFailed: 新进程 stderr 尾部；SupervisorDegraded: 崩溃计数
@@ -437,7 +437,7 @@ type Event struct {
 }
 ```
 
-- `confirmed` 由 M-STATE `VersionConfirmEvent`（CONFIRMED）驱动更新；`VersionConfirmEvent TIMEOUT` 时 Phase 保持 `awaiting_confirm` 并记录观测明细——**TIMEOUT 的终态语义（CONFIRM_TIMEOUT，非失败）归发布流裁决**（260717-2 §5.1），下发层只报告事实。
+- xDS `confirmed` 由 ADS callback 聚合当前 IR 全部非空资源类型 ACK 后直接产生 `Event{Confirmed}`；M-CONF 将其归一到 M-STATE `ConfirmVersion` 与发布流。static `confirmed` 仍由 M-STATE config dump metadata 观测产生。`VersionConfirmEvent TIMEOUT` 时 Phase 保持 `awaiting_confirm` 并记录观测明细——TIMEOUT 的终态语义归发布流裁决。
 - NACK 为异步事件（§2.5）：发布流可消费 `Nacked` 提前结束 CONFIRMING 等待；保底路径仍是 M-STATE 确认超时——NACK 后 Envoy 保持旧配置，config_dump 永远观测不到新版本，必然超时，两条通道结论一致、快慢不同（职责边界见 [`260717-4-state-collection-design.md`](260717-4-state-collection-design.md) §4.3）。
 
 ### 6.3 失败路径对照表
@@ -449,7 +449,7 @@ type Event struct {
 | hot restart 新 epoch 未 live / 退出 | M-PROC → M-DELIVER 同步（Apply 内） | Apply error（`stage=hot_restart` + stderr 尾部） | PUBLISH_FAILED | 旧 epoch 继续服务（§5.3 不变量） |
 | NACK（xds） | M-DELIVER callbacks 异步 | `Event{Nacked}` + Status | 发布流可提前结束 CONFIRMING；保底 CONFIRM_TIMEOUT | Envoy 拒绝新资源，保持旧配置 |
 | 仅下发 xds 无 Envoy 接入 | 无同步信号 | Status 保持 `awaiting_confirm` | CONFIRM_TIMEOUT（可重查） | 取决于外部 Envoy |
-| 版本未落地（原因不明） | M-STATE 确认超时 | `VersionConfirmEvent{TIMEOUT}` | CONFIRM_TIMEOUT（非失败终态） | 以 config_dump 观测为准 |
+| 版本未落地（原因不明） | xDS required ACK 不完整或 static metadata 未观测到 | `VersionConfirmEvent{TIMEOUT}` | CONFIRM_TIMEOUT（非失败终态） | 保留最近可证实状态 |
 | 托管 envoy 频繁崩溃 | M-PROC | `Event{SupervisorDegraded}` | 不阻塞发布流；控制台告警 | 停止自动重启前按退避尝试 |
 
 ## 7. 与相邻模块的契约
@@ -458,7 +458,7 @@ type Event struct {
 |---|---|---|
 | M-CONF（[`260717-2-config-domain-design.md`](260717-2-config-domain-design.md)） | 调用方 | 发布流 PUBLISHING 阶段调 `Apply(ir)`；消费 Apply 同步错误、`Event`、`Status` 驱动状态机；`IR.Version` 幂等跳过配合其 Seq/IRVersion 双标识语义 |
 | M-COMPILE（[`260716-2-compile-ir-design.md`](260716-2-compile-ir-design.md) §7） | 上游 | 消费 IR：`snapshot.FromIR` / `static.Render` 均为 IR 纯函数；`IR.Version` 同时作为 snapshot version、static 文件头注释与 `esgw.config_version` 注入值 |
-| M-STATE（[`260717-4-state-collection-design.md`](260717-4-state-collection-design.md)） | 旁路 | 受理后调 `ExpectVersion(version, timeout)`；消费 `VersionConfirmEvent` 更新 `Status.Phase`；M-PROC 的就绪/epoch 判定以 M-STATE 为唯一数据源（admin 单消费者边界，§5.1） |
+| M-STATE（[`260717-4-state-collection-design.md`](260717-4-state-collection-design.md)） | 旁路 | 受理后调 `ExpectVersion(version, timeout)`；xDS 完整 ACK 经 `ConfirmVersion` 归一，static 由 config dump metadata 确认；M-PROC 的就绪/epoch 判定仍以 M-STATE 为唯一 admin 数据源 |
 | M-DISCO（[`260717-5-k8s-disco-design.md`](260717-5-k8s-disco-design.md)） | 调用方 | `UpdateEndpoints` 通道契约（§3.1）；初始端点经编译层 `EndpointSource`（编译层 §2），运行期增量走本通道；防抖批量在 M-DISCO 侧 |
 | M-PROC（本文 §5） | 内部配对 | static 模式 Apply 经 M-PROC hot restart 生效；xds 托管模式经 M-PROC 拉起/接管 envoy；M-PROC 向 M-DELIVER 回报进程级失败 |
 | M-CORE | 装配 | 启动序：M-CONF 恢复 effective 版本 → 重编译 → M-DELIVER 首版装配 → xDS listen / M-PROC 拉起（§2.2、§5.1）；`esgw_*` metrics：`esgw_deliver_apply_total{mode,result}`、`esgw_xds_nack_total`、`esgw_xds_connections`、`esgw_proc_envoy_state`、`esgw_proc_restart_total` |

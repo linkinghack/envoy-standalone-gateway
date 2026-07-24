@@ -2,7 +2,7 @@
 
 - **项目**: envoy-standalone-gateway
 - **上游文档**: [`260715-2-overall-architecture.md`](260715-2-overall-architecture.md)（A4 原则、M-DISCO 模块、§5 T3 拓扑）、[`260716-1-gateway-config-protocol-v0.md`](260716-1-gateway-config-protocol-v0.md)（§3.4 `kubernetesService` 端点来源）、[`260716-2-compile-ir-design.md`](260716-2-compile-ir-design.md)（`EndpointSource` 契约、命名规约、EDS 快速通道约定）、[`260715-1-feasibility-analysis.md`](260715-1-feasibility-analysis.md)（§2.6 可行性结论）
-- **文档状态**: 初稿（Draft）
+- **文档状态**: 生效（S11 P1 已完成并经 Kubernetes 1.33.12/1.34.8 真实矩阵验证；动态 EDS 仍为 P2）
 - **日期**: 2026-07-17
 - **性质**: 模块详细设计。覆盖架构 §8 清单第 7 项：环境探测与启停、Service/Endpoint 发现、与配置域/编译层/下发层的集成契约、T3 部署形态。对应需求 FR-6.1~6.3 与 FR-5.3。
 
@@ -81,7 +81,7 @@ disco:
   resyncInterval: 10m  # informer 周期对账
 ```
 
-- `auto`：按 §2.1 探测，失败降级（WARN 日志一次，不刷屏）——裸机用户零感知。
+- `auto`：按 §2.1 探测；缺 in-cluster 信号时安静进入 disabled，检测到 Pod 信号但 API/RBAC 失败时降级并 WARN 一次——裸机用户零感知。权限自检有界执行，informer cache sync 在后台完成，管理 HTTP 不等待 cache active。
 - `off`：强制停用。适用于"跑在 k8s 里但不想配 RBAC"的用户。
 - `on`：强制启用，探测失败**启动报错退出**（fail-fast）。适用于 Helm 部署——RBAC 配错在 Pod 启动期即暴露，而非静默降级后用户对着空的候选下拉框困惑。
 

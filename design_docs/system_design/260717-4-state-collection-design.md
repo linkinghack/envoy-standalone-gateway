@@ -2,7 +2,7 @@
 
 - **项目**: envoy-standalone-gateway
 - **上游文档**: [`260715-2-overall-architecture.md`](260715-2-overall-architecture.md)（M-STATE 模块、A3 只读旁路、T1~T3 拓扑、RK5）、[`260715-1-feasibility-analysis.md`](260715-1-feasibility-analysis.md)（§2.4 数据源结论）、[`260716-2-compile-ir-design.md`](260716-2-compile-ir-design.md)（§5 命名规约与 IR.Version、§7 `static.Render`）
-- **文档状态**: 初稿（Draft）
+- **文档状态**: 生效（M1 实现完成；S11 依据 Envoy 1.39 真实运行修正 xDS ACK 确认语义）
 - **日期**: 2026-07-17
 - **性质**: 模块详细设计。覆盖架构 §8 清单第 6 项：Envoy admin API 采集调度、状态归一化模型、生效版本确认（FR-4.5 支撑）、统计时间序列与 Prometheus 透传。M1 状态视图与发布流闭环按此实现。
 
@@ -203,19 +203,20 @@ func resolveOwner(resourceName string) *ObjectRef {
 
 ## 4. 生效版本确认
 
-发布流闭环的最后一环（FR-4.5）：M-DELIVER 完成下发后，M-STATE 从 admin API 观测数据面**实际落地**的版本，与已发布的 `IR.Version` 比对，产出确认事件。消费方为下发层（[`260717-1-deliver-layer-design.md`](260717-1-deliver-layer-design.md) §6）与发布流状态机（[`260717-2-config-domain-design.md`](260717-2-config-domain-design.md) §5）。
+发布流闭环的最后一环（FR-4.5）：xDS 模式由 M-DELIVER 聚合 Envoy 对当前 snapshot 全部非空资源类型的 ACK，static 模式由 M-STATE 从 admin API 观测 `esgw.config_version`。两条正面证据最终归一为 `VersionConfirmEvent`，供发布流状态机消费。`config_dump` 在 xDS 模式仍用于状态展示、超时排障与兜底观测，但不是覆盖完整 ACK 集的更高优先级真源。
 
 ### 4.1 两模式的版本观测方式
 
 | | xDS 模式 | static 模式 |
 |---|---|---|
-| 版本载体 | 动态资源 `version_info`（ADS SotW 下**非 EDS 类型**统一 = Snapshot version = `IR.Version`，见编译层文档 §5；EDS 快速通道使用 `<IR.Version>#eds-<seq>` 派生版本，[260717-1](260717-1-deliver-layer-design.md) §3.2） | **bootstrap `node.metadata` 注入**：`esgw.config_version: <IR.Version>` |
+| 版本载体 | ADS `DiscoveryRequest.version_info` ACK；当前 IR 的 LDS/RDS/CDS/EDS/SDS 非空类型全部 ACK 当前 Snapshot version = `IR.Version` | **bootstrap `node.metadata` 注入**：`esgw.config_version: <IR.Version>` |
 | 注入点 | 无需注入（Snapshot version 天然携带） | `static.Render(ir)` 渲染期写入 Bootstrap（M-DELIVER 纯函数，不回改 IR） |
-| 观测点 | `/config_dump` 各 dynamic 段 `version_info` | `/config_dump` 的 bootstrap 段 `node.metadata` |
+| 观测点 | M-DELIVER ADS callback；`/config_dump` 仅作状态/排障辅助 | `/config_dump` 的 bootstrap 段 `node.metadata` |
 
 决策与依据：
 
 - static 模式的版本标记选 `node.metadata` 而非文件头注释：注释不进 Envoy 内存，`/config_dump` 不可见；`node.metadata` 随 bootstrap 全量出现在 dump 中，是 static 模式下**唯一**零侵入、机器可读的版本观测通道。
+- xDS 模式不能要求 config dump 中所有动态资源 `version_info == IR.Version`。Envoy 对新 snapshot 完成 ACK 后，若某类资源体未变化，admin dump 可继续保留该资源上一次实际更新时的旧版本。S11 真实链路已复现“新 snapshot 已 ACK、代理已生效、dump 仍为旧版本”；因此完整 required ACK 集是正面确认，dump 的混合/旧版本只用于说明资源更新时间与排障。
 - 约束（移交编译层/下发层）：注入的 `esgw.config_version` 字段**不参与** `IR.Version` 哈希计算（其值即哈希结果，参与会循环依赖）；注入发生在渲染期，`IR` 本体不变。
 - static 文件头注释保留（编译层文档 §5 已定），服务"人读文件"场景；机器确认只认 metadata。
 - 辅助信号：static hot restart 后 `/server_info` 的 `HotRestartEpoch` 递增，用于控制台展示"第 N 代进程"，**不**作为版本确认依据。
@@ -224,18 +225,16 @@ func resolveOwner(resourceName string) *ObjectRef {
 
 ```
 M-CONF 发布 → M-DELIVER 下发（SetSnapshot(v) / 渲染 YAML + hot restart）
-                  │ ExpectVersion(v, timeout=30s)
-                  ▼
-        M-STATE 确认快速通道：轮询 /config_dump
-        （500ms 起步，指数退避至 5s，独立于 60s 周期档）
-                  │
+                  │ ExpectVersion(v, timeout)
         ┌─────────┴──────────┐
-        │ xDS: 非EDS动态资源    │ static: bootstrap
-        │ version_info 去重集合  │ node.metadata
-        │ == {v} ?             │ [esgw.config_version] == v ?
+        │ xDS: ADS callback    │ static: M-STATE 快速轮询
+        │ 当前 IR 非空类型集合   │ /config_dump bootstrap
+        │ 全部 ACK version=v ? │ esgw.config_version == v ?
         └─────────┬──────────┘
                   ▼
-   VersionConfirmEvent → M-DELIVER / M-CONF → 发布流"生效确认"闭环
+        M-STATE ConfirmVersion / config dump confirmation
+                  ▼
+   VersionConfirmEvent → M-CONF → 发布流 EFFECTIVE / TIMEOUT
 ```
 
 ```go
@@ -249,7 +248,11 @@ type VersionConfirmEvent struct {
 }
 ```
 
-比对规则（xDS）：收集 config_dump 中 **LDS/RDS/CDS/SDS 四类（非 EDS）**动态资源的 `version_info` 去重；集合恰为 `{v}` 则 CONFIRMED。**EDS 不参与相等判定**：EDS 快速通道使用 `<IR.Version>#eds-<seq>` 派生版本（[260717-1](260717-1-deliver-layer-design.md) §3.2），端点属运行态、不属配置版本（其 §3.1 规则 3）——若纳入比对，发布与端点变化交错时集合永远收敛不到 `{v}`，会将正常发布误报为 TIMEOUT；EDS 版本仍记入 `Resources` 明细供排障。下发后中间态（如 LDS 已更新、CDS 未更新）属正常窗口，继续轮询至收敛或超时。**TIMEOUT 不触发任何自动动作**——回滚与否是发布流状态机的决策（见 260717-2 §5），M-STATE 只报告事实。
+比对规则（xDS）：M-DELIVER 在每次 Apply 后以“上一快照出现过的类型 ∪ 当前 IR 非空类型”建立 required type set，并清空上一版 ACK；并集保证某类型资源从非空变为空时，Envoy 的删除响应也必须得到 ACK。callback 只接收 node ID 正确、无 `error_detail`、`version_info == 当前 Status.Version` 的 ACK；required set 全部到齐时原子转 `confirmed` 并只发一次 `Event{Confirmed}`。M-CONF 把该事件交给 M-STATE `ConfirmVersion(v)`，后者仅在 `expected == v` 时产出 CONFIRMED，陈旧事件无效。注册确认前 ACK 已到齐的竞态通过 Apply 后读取 `Deliver.Status` 补偿。config dump 的版本集合仍写入 `Resources` 供排障，但旧值或混合值不得推翻完整 ACK 集。
+
+TIMEOUT 不触发自动回滚——回滚与否是发布流状态机的决策（见 260717-2 §5）。无 Envoy 接入、ACK 不完整或 NACK 后仍会超时；用户可对 TIMEOUT run 发起 recheck，若当前 deliver status 已确认同一不可变版本，可立即完成闭环。
+
+比对规则（static）：递归扫描 bootstrap config dump，但只认字段名精确等于 `esgw.config_version` 且值为字符串的节点；观测类型归一为 `static-bootstrap`。其他 metadata、文件头注释与 hot-restart epoch 都不进入版本集合。S10 真实联调已证明该字段在官方 Envoy v1.39.0 dump 中可见并驱动 CONFIRMING→EFFECTIVE。
 
 ### 4.3 与 NACK / 进程失败的职责边界
 
@@ -257,11 +260,11 @@ type VersionConfirmEvent struct {
 
 | 通道 | 感知内容 | 责任模块 |
 |---|---|---|
-| ADS NACK | xDS 模式下 Envoy 拒绝配置（gRPC 流内快速失败） | M-DELIVER（下发层文档 §6）；M-STATE **不解析** ADS 流 |
+| ADS ACK/NACK | xDS 模式正面确认 / Envoy 拒绝配置 | M-DELIVER 聚合；M-STATE 不直接解析 ADS 流，只接收归一化 ConfirmVersion |
 | hot restart 失败 | static 模式新 epoch 进程起不来 | M-PROC（进程退出码/守护） |
 | 版本落地观测 | 配置是否**真实生效**于数据面（正面确认与超时兜底） | M-STATE（本节） |
 
-M-STATE 的 CONFIRMED 是唯一"数据面视角"的正面证据（xDS ACK 只代表 Envoy 接受并尝试应用）；TIMEOUT 是前两条通道都未报错时的最后兜底（如 static 模式渲染文件未被新进程加载的边角情形）。
+xDS 的全部 required ACK 与 static 的 metadata 观测均是模式对应的“数据面视角”正面证据；TIMEOUT 是正面证据未到齐时的最后兜底。
 
 ## 5. 统计模型
 
@@ -289,13 +292,13 @@ M-STATE 的 CONFIRMED 是唯一"数据面视角"的正面证据（xDS ACK 只代
 | Upstream | 重试 | `cluster.us/<n>.upstream_rq_retry` | counter |
 | Upstream | 健康端点占比 | `cluster.us/<n>.membership_healthy` / `membership_total` | gauge |
 | Upstream | 熔断水位 | `cluster.us/<n>.circuit_breakers.default.remaining_cx/rq` | gauge（P1 展示） |
-| Route（v1 留口） | 每 rule 请求量/延迟 | `http.lis/<l>.vhost.vh/<r>.vcluster.vc/<r>/<i>.*` | **依赖编译层生成 virtual_cluster**，见未决事项 S1 |
+| Route | 每 rule 请求量/延迟 | `vhost.vh/<r>.route.rt/<r>/<rule-or-index>.upstream_rq_*` | 由 Route `stat_prefix` 直接归属；不复制 match 语义，不生成 virtual cluster |
 
 口径声明（写入控制台文档与图表标注）：
 
 - **成功率 = 1 − 5xx/total**。4xx 计入正常流量（客户端语义），控制台同时展示 2xx/3xx/4xx/5xx 四段分布，不单设"错误率"歧义指标。
 - 延迟分位数来自 Envoy 直方图的 **quantile 近似窗口值**（`/stats?format=json` 的 `supported_quantiles`），是滑动窗口内的近似，非全局精确分位数；UI 标注"近似"。全分桶（bucket 累积）存储的演进见未决事项 S5。
-- counter 存原始累积值，rate 在查询层按相邻点差值计算；Envoy 重启（counter 归零）时 rate 计算丢弃跨越零点的差值（显示为断点而非负值尖刺）。
+- counter 存原始累积值，rate 在查询层按相邻点差值计算；Envoy 重启（counter 归零）时 rate 计算丢弃跨越零点的差值（显示为断点而非负值尖刺）。查询协议只返回有序 `{at,value}` 点，不暴露 ring 的 `Head/Filled`；首个点和 reset 点的 `value` 为 `null`。
 
 ### 5.2 内存环形时间序列缓冲
 
@@ -349,6 +352,12 @@ type Series struct {
 - **透传零改写**：不加 label、不改名、不过滤（A2 零侵入精神的延伸），保持 `envoy_*` 与官方文档逐字一致，用户可直接复用社区 dashboard。实现上流式 copy，不全量缓冲 payload。
 - **透传端点受鉴权保护**：admin 数据经管理面代理必须过 M-API 鉴权（NFR-5；Prometheus 抓取用 bearer token 等机器凭据，形态终审见未决事项 S4 与 [`260717-3-console-api-design.md`](260717-3-console-api-design.md)）。
 
+### 5.5 管理面指标稳定契约（S11 T5 已实现）
+
+M-CORE 构造唯一的私有 `prometheus.Registry`，不读取或修改全局 default registry；同一进程内重复构造 App/测试 registry 不会重复注册。注册内容为 build/process/Go collectors，以及 HTTP operation、发布终态/确认耗时、Envoy admin 只读请求、Kubernetes discovery 状态/cache/sync 指标。完整名称、类型、label 和运维示例见 [`../dev_manage/sprints/260729/extra_docs/management-metrics.md`](../dev_manage/sprints/260729/extra_docs/management-metrics.md)。
+
+各领域包只声明本包需要的窄 recorder interface，具体 Prometheus 实现位于 `internal/metrics` 并由 M-CORE 注入，M-CONF/M-STATE/M-DISCO 不反向依赖 M-CORE 或 M-API。HTTP label 使用 OpenAPI operation ID 而非 URL；admin label 使用固定白名单端点名；发布/discovery 使用封闭状态枚举。未知输入统一收敛为 `unknown`，禁止用户、namespace/Service、资源名、错误文本、配置内容和 request ID 进入 label。
+
 ## 6. 与相邻模块的契约
 
 M-STATE 是旁路模块：不 import M-API / M-CONF / M-DELIVER，反向交互全部通过订阅与接口注入完成，保持架构 §3 的依赖单向性。
@@ -385,7 +394,7 @@ type Service interface {
 
 | # | 事项 | 计划决策时机 |
 |---|---|---|
-| S1 | route 维度统计的实现：编译层 RouteBuilder 为每条 rule 生成 virtual_cluster（命名拟 `vc/<route>/<n>`，match 与 rule 对齐），需编译层配合改动 | M1 统计视图开工前，与编译层迭代合并定稿 |
+| S1 | **已决（S10 T5）**：RouteBuilder 为每条 rule 直接生成 `Route.stat_prefix=rt/<route>/<rule-name-or-index>`；Envoy 原生 route stats 负责真实匹配计数，不引入 virtual cluster。 | 已在 `internal/compile/build_route.go`、`internal/state/state.go` 和 S10 真实 Envoy fixture 中固化 |
 | S2 | 生效确认超时默认值（30s）是否适配 static hot restart 大配置慢场景；是否按下发模式分别取值 | M1 发布流端到端联调 |
 | S3 | 时间序列默认窗口（6h @10s，上界 ~42MB）终审；是否需要"近 1h 高精度 + 24h 降采样"两级 | M1 统计视图实测内存后 |
 | S4 | Prometheus 透传端点的机器凭据形态（bearer token / 独立抓取端口） | 随 260717-3 控制台 API 设计终审 |

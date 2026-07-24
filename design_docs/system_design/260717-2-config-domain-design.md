@@ -342,7 +342,9 @@ CREATE TABLE certificates (
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ```
 
-- 迁移策略：内嵌版本化 migration（`schema_migrations` 表），启动时自动升级；M1 只有一个版本，但机制从第一天就位。
+- 迁移策略：内嵌、单调、逐版本 migration（`schema_migrations` 表），启动时按 v1→current 顺序自动升级；每个版本的 DDL 与版本记录在同一个 SQLite transaction 提交。新库也执行同一迁移序列，不维护绕过历史步骤的第二份“最新 schema”。
+- 兼容与失败边界：历史 v1/v2 fixture 必须验证 settings、版本、发布运行、账户/会话和证书索引数据保留；遇到高于当前程序的 schema version、非连续 migration history、关键列默认值/外键/索引漂移时拒绝启动。任一步失败不得留下半新增列或版本记录。
+- 降级策略：不执行自动 down migration。跨 schema 回滚必须成对恢复旧 binary/image 与升级前完整 dataDir/PVC snapshot，旧程序不得直接打开新 schema。
 - SQLite 运行参数：`journal_mode=WAL`、`foreign_keys=ON`、`busy_timeout=5000`。
 
 ## 8. 与相邻模块的契约

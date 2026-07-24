@@ -147,7 +147,7 @@ P0 合计 8 类页面，符合 RK6 的克制要求；P1 项在 IA 中已占位�
 | PUT | `/api/v1/config/objects/{kind}/{name}` | 创建/替换对象（upsert；路径与 body 的 kind/name 必须一致） |
 | DELETE | `/api/v1/config/objects/{kind}/{name}` | 删除对象；被引用对象允许删除、由 validate 暴露悬空引用 |
 | GET | `/api/v1/config/schemas` | 协议 JSON Schema bundle（CLI/编辑器集成用） |
-| POST | `/api/v1/config/validate` | 编译校验草稿（F1–F6，可选 F7 终检）；`?mode=xds|static` 指定形态化目标 |
+| POST | `/api/v1/config/validate` | 编译校验草稿（F1–F6，可选 F7 终检）；`?mode=xds|static` 显式覆盖形态，省略时使用当前运行交付模式 |
 | GET | `/api/v1/config/compiled?mode=` | 草稿编译产物（IR protojson，按 SourceMap 分组；FR-2.3） |
 | GET | `/api/v1/config/draft/diff?against=current\|{versionId}&format=unified\|summary` | 变更预览：unified diff 或对象级变更摘要 |
 | POST | `/api/v1/config/publish` | 发布草稿 → 新版本 + 原子下发（FR-3.3） |
@@ -155,7 +155,7 @@ P0 合计 8 类页面，符合 RK6 的克制要求；P1 项在 IA 中已占位�
 | GET | `/api/v1/config/versions` | 版本列表（FR-3.4） |
 | GET | `/api/v1/config/versions/{id}` | 版本元数据（作者/时间/message/IR.Version/生效标记） |
 | GET | `/api/v1/config/versions/{id}/config` | 该版本配置文件集（`files` 形态，同草稿端点；`?format=tar` 打包下载） |
-| GET | `/api/v1/config/versions/{id}/compiled?mode=&format=` | 该版本编译产物；`format=static-yaml` 导出可直接使用的 static 配置文件 |
+| GET | `/api/v1/config/versions/{id}/compiled?mode=&format=` | 该版本编译产物；mode 省略时使用版本记录的 immutable mode，显式参数仅用于专家对照；`format=static-yaml` 导出可直接使用的 static 配置文件 |
 | GET | `/api/v1/config/versions/{id}/diff?against=` | 版本间 diff |
 | POST | `/api/v1/config/versions/{id}/rollback` | 回滚：`{"publish": false, "force": false}`；`publish` 默认载入草稿、`true` 直接重发布（语义终审见 AD5）；草稿存在未发布修改时须 `force: true` 显式确认丢弃（[260717-2](260717-2-config-domain-design.md) §4.3） |
 
@@ -190,8 +190,9 @@ P0 合计 8 类页面，符合 RK6 的克制要求；P1 项在 IA 中已占位�
 
 | 方法 | 路径 | 职责 |
 |---|---|---|
-| GET | `/api/v1/disco/environment` | 环境探测结果（`{kubernetes: bool, ...}`；FR-6.1），前端据此显隐 k8s 增强 |
-| GET | `/api/v1/disco/k8s/services?namespace=&q=` | Service 候选搜索（FR-6.2，仅 k8s 环境可用，否则 404） |
+| GET | `/api/v1/disco/environment` | 环境探测结果（`disabled|degraded|active`、稳定 reason code、namespace scope/stale；FR-6.1），所有环境均 200，前端据此显隐 k8s 增强 |
+| GET | `/api/v1/disco/k8s/services?namespace=&q=&limit=` | 本地 informer cache 的 Service 候选搜索（FR-6.2）；disabled 返回 409、degraded 返回 503，不能用空列表伪装成功 |
+| GET | `/api/v1/disco/k8s/services/{namespace}/{name}` | Service 端口、headless 与按端口分组的当前 ready endpoint 快照；不泄漏 Kubernetes UID/resourceVersion |
 
 系统与运维：
 
@@ -415,6 +416,6 @@ P0 合计 8 类页面，符合 RK6 的克制要求；P1 项在 IA 中已占位�
 | AD3 | 管理面 admin server 自身 TLS：证书来源（用户提供 / 自动自签 / 复用证书库）与 `Secure` Cookie 的代理场景判定（可信 `X-Forwarded-Proto`） | M1 控制台 sprint 期间 |
 | AD4 | OIDC 详细契约：claims → 用户/角色映射、多 provider、与本地账号的并存策略 | P2 OIDC 立项时 |
 | AD5 | 回滚默认语义：`publish=false`（载入草稿）与 `true`（直接重发布）的产品默认值；语义终审归 260717-2，本文 API 形态已兼容两者 | 控制台 sprint + 配置域文档联合 |
-| AD6 | 统计 API 的窗口/序列粒度契约（window 枚举、点密度上限） | 与 [`260717-4-state-collection-design.md`](260717-4-state-collection-design.md) 对齐时（P1） |
+| AD6 | **已终审（S10 T5）**：统计 API 窗口为 `5m|15m|1h|6h`；默认采样 10s、最多 5000 条序列；`/stats/series` 返回 counter rate/gauge 有序点，reset 边界用 `value:null`；`/stats/overview` 固定返回请求速率、1−5xx 成功率、2xx–5xx、P50/P90/P99 近似、连接、健康成员与熔断余量。 | S10 T5，2026-07-24 |
 | AD7 | 证书托管 `ref:` 与文件路径双形态保留的产品确认（协议 PD3；本文已按双形态设计证书库 API） | M1 控制台 sprint，与 260717-2 联合确认 |
 | AD8 | 控制台默认监听地址：loopback 默认（裸机安全）与容器场景必需 0.0.0.0 的取舍；`ESGW_INITIAL_ADMIN_PASSWORD` 与引导窗口限时（§4.1）的默认参数 | M1 安装交付物设计时 |

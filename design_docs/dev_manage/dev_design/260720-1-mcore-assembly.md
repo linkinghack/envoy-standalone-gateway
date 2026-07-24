@@ -43,7 +43,7 @@ S2 无 M-CONF 发布流与版本仓库（S3 落地），配置真源过渡为 `-
 | 维度 | S2 现状 | 各模块就位后的演进 |
 |---|---|---|
 | 配置真源 | `-f <config-dir>` 一次性加载（过渡形态） | S3 起 M-CONF/M-STORE 接管：版本仓库 + 发布流驱动 Apply |
-| 生效确认 | 仅 ACK/NACK 跟踪（下发层 §2.5） | S4 起 M-STATE config_dump 观测为权威确认通道（260717-4 §4.3） |
+| 生效确认 | ACK/NACK 跟踪（下发层 §2.5） | xDS 聚合当前快照全部非空类型 ACK；static 由 M-STATE config dump 的 `esgw.config_version` 确认，二者归一驱动发布终态（260717-4 §4.3） |
 | 进程托管 | 无 M-PROC，Envoy 由外部（e2e 为 compose）管理 | M-PROC 落地后接入 hot restart / 接管 / 退避（下发层 §5） |
 | 下发模式 | 仅 xds；`deliver.mode: static` 报未实现 | S7 static 运行时骨架（渲染落盘 + hot restart 协调） |
 | 观测 | 结构化日志 | `esgw_*` metrics 随 M-CORE 完善补充（下发层 §7） |
