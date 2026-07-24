@@ -183,6 +183,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["previewConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/compiled": {
         parameters: {
             query?: never;
@@ -225,6 +241,58 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["publishConfig"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/publish-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listConfigPublishRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/publish-runs/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["PublishRunPath"];
+            };
+            cookie?: never;
+        };
+        get: operations["getConfigPublishRun"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/config/publish-runs/{id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["PublishRunPath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["recheckConfigPublishRun"];
         delete?: never;
         options?: never;
         head?: never;
@@ -515,6 +583,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/disco/environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getDiscoveryEnvironment"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/disco/k8s/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listKubernetesServices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/disco/k8s/services/{namespace}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        get: operations["getKubernetesService"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/system/info": {
         parameters: {
             query?: never;
@@ -602,7 +721,7 @@ export interface components {
         Error: {
             error: {
                 /** @enum {string} */
-                code: "INVALID_ARGUMENT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "NO_CHANGES" | "VALIDATION_FAILED" | "RATE_LIMITED" | "INTERNAL" | "BAD_GATEWAY";
+                code: "INVALID_ARGUMENT" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "CONFLICT" | "NO_CHANGES" | "VALIDATION_FAILED" | "RATE_LIMITED" | "DISCOVERY_DISABLED" | "DISCOVERY_DEGRADED" | "DISCOVERY_CAPACITY_EXCEEDED" | "UNAVAILABLE" | "INTERNAL" | "BAD_GATEWAY";
                 message: string;
                 details?: components["schemas"]["Diagnostic"][];
             };
@@ -683,8 +802,70 @@ export interface components {
             irVersion?: string | null;
             results: components["schemas"]["Diagnostic"][];
         };
+        PreviewRequest: {
+            expectedResourceVersion: string;
+            /** @enum {string} */
+            mode?: "xds" | "static";
+            /** @default false */
+            envoyValidate: boolean;
+        };
+        FileDiff: {
+            path: string;
+            /** @enum {string} */
+            status: "added" | "removed" | "changed" | "unchanged";
+            patch?: string;
+        };
+        SourceDiff: {
+            /** Format: int64 */
+            from: number;
+            /** Format: int64 */
+            to: number;
+            files: components["schemas"]["FileDiff"][];
+        };
+        ResourceChange: {
+            /** @enum {string} */
+            kind: "listener" | "cluster" | "route" | "endpoints" | "secret" | "bootstrap";
+            name: string;
+            /** @enum {string} */
+            status: "added" | "removed" | "changed";
+            before?: {
+                [key: string]: unknown;
+            };
+            after?: {
+                [key: string]: unknown;
+            };
+        };
+        ResourceDiff: {
+            fromVersion?: string;
+            toVersion?: string;
+            changes: components["schemas"]["ResourceChange"][];
+        };
+        ResourceCounts: {
+            listeners: number;
+            clusters: number;
+            routes: number;
+            endpoints: number;
+            secrets: number;
+        };
+        PreviewResult: {
+            ok: boolean;
+            /** @enum {string} */
+            mode: "xds" | "static";
+            draftResourceVersion: string;
+            /** Format: int64 */
+            effectiveVersionId?: number | null;
+            previewToken: string;
+            diagnostics: components["schemas"]["Diagnostic"][];
+            sourceDiff: components["schemas"]["SourceDiff"];
+            resourceDiff: components["schemas"]["ResourceDiff"];
+            target: {
+                irVersion: string | null;
+                counts: components["schemas"]["ResourceCounts"];
+            };
+        };
         PublishResult: {
             version: components["schemas"]["Version"];
+            run: components["schemas"]["PublishRun"];
             delivery: {
                 /** @enum {string} */
                 mode: "xds" | "static";
@@ -705,6 +886,91 @@ export interface components {
             parentId?: number;
             /** Format: int64 */
             rollbackOf?: number;
+            publishRun?: components["schemas"]["PublishRun"];
+        };
+        PublishRun: {
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            versionId?: number | null;
+            triggerBy: string;
+            /** @enum {string} */
+            state: "VALIDATING" | "VALIDATED" | "VALIDATE_FAILED" | "PUBLISHING" | "PUBLISH_FAILED" | "CONFIRMING" | "EFFECTIVE" | "TIMEOUT";
+            baseResourceVersion: string;
+            diagnostics: components["schemas"]["Diagnostic"][];
+            diff: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        MetricPoint: {
+            /** Format: date-time */
+            at: string;
+            /** Format: double */
+            value: number | null;
+        };
+        SeriesView: {
+            key: {
+                /** @enum {string} */
+                dim: "route" | "cluster" | "listener";
+                name: string;
+                metric: string;
+            };
+            /** @enum {string} */
+            kind: "counter" | "gauge";
+            points: components["schemas"]["MetricPoint"][];
+            /** Format: date-time */
+            resetAt?: string | null;
+        };
+        StatsOverview: {
+            window: string;
+            /** Format: date-time */
+            collectedAt?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            stale: boolean;
+            series: number;
+            byDimension: {
+                [key: string]: number;
+            };
+            /** Format: double */
+            requestsRate: number;
+            /** Format: double */
+            successRate?: number | null;
+            status: {
+                [key: string]: number;
+            };
+            /** @description Worst observed Envoy interval quantile in milliseconds for the selected traffic dimension */
+            latency: {
+                /** Format: double */
+                p50: number;
+                /** Format: double */
+                p90: number;
+                /** Format: double */
+                p99: number;
+            };
+            /** Format: int64 */
+            connections: number;
+            health: {
+                /** Format: int64 */
+                total: number;
+                /** Format: int64 */
+                healthy: number;
+                /** Format: int64 */
+                degraded: number;
+                /** Format: double */
+                healthyRate?: number | null;
+            };
+            circuit: {
+                /** Format: int64 */
+                remainingRequests: number;
+                /** Format: int64 */
+                remainingConnections: number;
+            };
+            reset: boolean;
         };
         Certificate: {
             name: string;
@@ -723,6 +989,55 @@ export interface components {
             certificatePem: string;
             /** Format: password */
             privateKeyPem: string;
+        };
+        DiscoveryEnvironment: {
+            /** @enum {string} */
+            state: "disabled" | "degraded" | "active";
+            kubernetes: boolean;
+            /** @enum {string} */
+            reasonCode?: "NOT_IN_CLUSTER" | "EXPLICITLY_OFF" | "CACHE_NOT_READY" | "CACHE_CAPACITY_EXCEEDED" | "API_UNAVAILABLE" | "PERMISSION_DENIED";
+            message?: string;
+            namespaces: string[];
+            /** Format: date-time */
+            observedAt: string;
+            stale: boolean;
+        };
+        KubernetesServicePort: {
+            name?: string;
+            /** Format: int32 */
+            port: number;
+            targetPort?: string;
+            /** @enum {string} */
+            protocol: "TCP" | "UDP" | "SCTP";
+        };
+        KubernetesServiceCandidate: {
+            namespace: string;
+            name: string;
+            ports: components["schemas"]["KubernetesServicePort"][];
+            portsTruncated?: boolean;
+            readyEndpoints: number;
+            readyEndpointsTruncated?: boolean;
+        };
+        KubernetesServiceList: {
+            items: components["schemas"]["KubernetesServiceCandidate"][];
+            total: number;
+        };
+        KubernetesEndpoint: {
+            address: string;
+            /** Format: int32 */
+            port: number;
+        };
+        KubernetesEndpointSnapshot: {
+            port: components["schemas"]["KubernetesServicePort"];
+            endpoints: components["schemas"]["KubernetesEndpoint"][];
+        };
+        KubernetesServiceDetail: {
+            namespace: string;
+            name: string;
+            headless: boolean;
+            snapshots: components["schemas"]["KubernetesEndpointSnapshot"][];
+            portsTruncated?: boolean;
+            endpointsTruncated?: boolean;
         };
     };
     responses: {
@@ -873,6 +1188,15 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
+        /** @description Capability is temporarily unavailable */
+        Unavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["Error"];
+            };
+        };
     };
     parameters: {
         CsrfHeader: "1";
@@ -881,6 +1205,7 @@ export interface components {
         KindPath: components["schemas"]["ConfigKind"];
         NamePath: string;
         VersionPath: number;
+        PublishRunPath: number;
         ModeQuery: "xds" | "static";
         Limit: number;
         Offset: number;
@@ -1231,6 +1556,34 @@ export interface operations {
             400: components["responses"]["BadRequest"];
         };
     };
+    previewConfig: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-ESGW-Request": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Validation plus source and compiled-resource changes against the effective version */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+        };
+    };
     getCompiledConfig: {
         parameters: {
             query?: {
@@ -1295,6 +1648,9 @@ export interface operations {
                 "application/json": {
                     message: string;
                     expectedResourceVersion?: string;
+                    previewToken?: string;
+                    /** @default false */
+                    envoyValidate?: boolean;
                 };
             };
         };
@@ -1310,6 +1666,82 @@ export interface operations {
             };
             409: components["responses"]["Conflict"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listConfigPublishRuns: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                offset?: components["parameters"]["Offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Durable publish state-machine executions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["PublishRun"][];
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    getConfigPublishRun: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["PublishRunPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One durable publish execution */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishRun"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    recheckConfigPublishRun: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-ESGW-Request": components["parameters"]["CsrfHeader"];
+            };
+            path: {
+                id: components["parameters"]["PublishRunPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Timed-out run returned to data-plane confirmation */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishRun"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     getConfigStatus: {
@@ -1439,6 +1871,8 @@ export interface operations {
         parameters: {
             query: {
                 against: number;
+                view?: "source" | "resources";
+                mode?: components["parameters"]["ModeQuery"];
             };
             header?: never;
             path: {
@@ -1448,7 +1882,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Version source diff */
+            /** @description Version source or compiled-resource diff */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1583,7 +2017,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["StatePayload"];
+            /** @description Aggregated route/cluster statistics for the selected window */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StatsOverview"];
+                };
+            };
         };
     };
     listStatsSeries: {
@@ -1593,6 +2035,7 @@ export interface operations {
                 name?: string;
                 metric?: string;
                 window?: "5m" | "15m" | "1h" | "6h";
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -1600,7 +2043,19 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: components["responses"]["StatePayload"];
+            /** @description Ordered metric points with reset boundaries */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SeriesView"][];
+                        total: number;
+                        window: string;
+                    };
+                };
+            };
         };
     };
     listCertificates: {
@@ -1699,6 +2154,79 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+        };
+    };
+    getDiscoveryEnvironment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Environment discovery status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveryEnvironment"];
+                };
+            };
+        };
+    };
+    listKubernetesServices: {
+        parameters: {
+            query?: {
+                namespace?: string;
+                q?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stable Kubernetes Service candidates from the local discovery cache */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubernetesServiceList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getKubernetesService: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                namespace: string;
+                name: components["parameters"]["NamePath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Kubernetes Service ports and current ready endpoint snapshots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KubernetesServiceDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            503: components["responses"]["Unavailable"];
         };
     };
     getSystemInfo: {

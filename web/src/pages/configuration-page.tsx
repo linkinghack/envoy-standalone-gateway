@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {Braces, Check, FileCode2, Rocket, Save, TriangleAlert} from "lucide-react";
+import {Braces, Check, FileCode2, Plus, RefreshCw, Rocket, Save, Trash2, TriangleAlert} from "lucide-react";
 import {lazy, Suspense, useEffect, useMemo, useState} from "react";
 import type {components} from "../api/generated";
 import {api, csrfHeader, ManagementAPIError, unwrap} from "../api/client";
@@ -9,23 +9,50 @@ import {Button} from "../components/ui/button";
 import {Badge} from "../components/ui/badge";
 import {Dialog, DialogContent, DialogTrigger} from "../components/ui/dialog";
 import {Field, Input} from "../components/ui/field";
-import {Panel} from "../components/ui/panel";
+import {Panel, PanelHeader} from "../components/ui/panel";
+import {newObject, objectName, ObjectForm, schemaForKind, type SchemaBundle} from "../features/config/schema-form";
+import {KubernetesSnapshot} from "../features/config/kubernetes-snapshot";
 import {cn} from "../lib/utils";
 
 const CodeEditor = lazy(() => import("../components/code-editor"));
 type Draft = components["schemas"]["Draft"];
 type ValidationResult = components["schemas"]["ValidationResult"];
 type ObjectList = components["schemas"]["ObjectList"];
+type ConfigObject = components["schemas"]["ConfigObject"];
+type ConfigKind = components["schemas"]["ConfigKind"];
+type FormObject = Record<string, unknown>;
+
+const kinds: ConfigKind[] = ["Gateway", "Listener", "Route", "Upstream", "Policy", "EnvoyResources"];
 
 export function ConfigurationPage() {
   const queryClient = useQueryClient();
   const draft = useQuery({queryKey: ["config", "draft"], queryFn: async () => unwrap<Draft>(await api.GET("/config/draft"))});
   const objects = useQuery({queryKey: ["config", "objects"], queryFn: async () => unwrap<ObjectList>(await api.GET("/config/objects"))});
+  const schemas = useQuery({queryKey: ["config", "schemas"], queryFn: async () => unwrap<SchemaBundle>(await api.GET("/config/schemas"))});
+  const [view, setView] = useState<"objects" | "yaml">("objects");
+  const [kindFilter, setKindFilter] = useState<ConfigKind | "all">("all");
+  const [selectedKey, setSelectedKey] = useState("");
+  const [formValue, setFormValue] = useState<FormObject | null>(null);
   const [activePath, setActivePath] = useState("");
   const [content, setContent] = useState("");
   const [validation, setValidation] = useState<ValidationResult | null>(null);
   const [message, setMessage] = useState("");
+  const [notice, setNotice] = useState("");
+  const [newKind, setNewKind] = useState<ConfigKind>("Listener");
+  const [newName, setNewName] = useState("");
+
   const activeFile = useMemo(() => draft.data?.files.find((file) => file.path === activePath) ?? draft.data?.files[0], [draft.data, activePath]);
+  const filteredObjects = useMemo(() => {
+    const items = objects.data?.items ?? [];
+    return kindFilter === "all" ? items : items.filter((item) => item.kind === kindFilter);
+  }, [kindFilter, objects.data?.items]);
+  const activeObject = useMemo(() => objects.data?.items.find((item) => objectKey(item) === selectedKey), [objects.data?.items, selectedKey]);
+  const selectedKind = formValue && typeof formValue.kind === "string" ? formValue.kind as ConfigKind : activeObject?.kind;
+  const selectedSchema = selectedKind && schemas.data ? schemaForKind(schemas.data, selectedKind) : null;
+  const objectDirty = Boolean(formValue && (!activeObject || JSON.stringify(formValue) !== JSON.stringify(activeObject)));
+  const yamlDirty = Boolean(activeFile && content !== activeFile.content);
+  const dirty = objectDirty || yamlDirty;
+
   useEffect(() => {
     if (activeFile) {
       setActivePath(activeFile.path);
@@ -33,54 +60,136 @@ export function ConfigurationPage() {
     }
   }, [activeFile?.path, activeFile?.content]);
 
-  const save = useMutation({
+  useEffect(() => {
+    if (activeObject) setFormValue({...activeObject});
+  }, [activeObject?.kind, activeObject?.metadata.name, objects.data?.resourceVersion]);
+
+  const refreshConfig = async () => {
+    await queryClient.invalidateQueries({queryKey: ["config"]});
+    setValidation(null);
+    preview.reset();
+  };
+
+  const saveYAML = useMutation({
     mutationFn: async () => {
-      if (!draft.data || !activeFile) return;
+      if (!draft.data || !activeFile) throw new Error("No source file is selected.");
       const files = draft.data.files.map((file) => file.path === activeFile.path ? {...file, content} : file);
       return unwrap(await api.PUT("/config/draft", {params: {header: csrfHeader}, body: {sourceType: draft.data.sourceType, expectedResourceVersion: draft.data.resourceVersion, files}}));
     },
-    onSuccess: async () => { await queryClient.invalidateQueries({queryKey: ["config"]}); },
+    onSuccess: async () => { setNotice("Draft saved from YAML source."); await refreshConfig(); },
   });
+
+  const saveObject = useMutation({
+    mutationFn: async () => {
+      if (!formValue || !selectedKind || !objects.data) throw new Error("Select an object before saving.");
+      const name = objectName(formValue);
+      if (!name) throw new Error("Metadata name is required.");
+      return unwrap(await api.PUT("/config/objects/{kind}/{name}", {params: {path: {kind: selectedKind, name}, query: {expectedResourceVersion: objects.data.resourceVersion}, header: csrfHeader}, body: formValue as ConfigObject}));
+    },
+    onSuccess: async (result) => { setSelectedKey(formValue ? objectKey(formValue as ConfigObject) : ""); setNotice("Object saved to the filesystem draft."); await refreshConfig(); if (result) setValidation(null); },
+  });
+
+  const deleteObject = useMutation({
+    mutationFn: async () => {
+      if (!activeObject || !objects.data) throw new Error("Select an object before deleting.");
+      return unwrap(await api.DELETE("/config/objects/{kind}/{name}", {params: {path: {kind: activeObject.kind, name: activeObject.metadata.name}, query: {expectedResourceVersion: objects.data.resourceVersion}, header: csrfHeader}}));
+    },
+    onSuccess: async () => { setFormValue(null); setSelectedKey(""); setNotice("Object removed from the filesystem draft."); await refreshConfig(); },
+  });
+
   const validate = useMutation({
-    mutationFn: async () => unwrap<ValidationResult>(await api.POST("/config/validate", {params: {query: {mode: "xds"}, header: csrfHeader}, body: {envoyValidate: false}})),
+    mutationFn: async () => unwrap<ValidationResult>(await api.POST("/config/validate", {params: {header: csrfHeader}, body: {envoyValidate: false}})),
     onSuccess: setValidation,
   });
+
   const publish = useMutation({
-    mutationFn: async () => unwrap(await api.POST("/config/publish", {params: {header: csrfHeader}, body: {message, expectedResourceVersion: draft.data?.resourceVersion ?? ""}})),
-    onSuccess: async () => { setMessage(""); await queryClient.invalidateQueries({queryKey: ["config"]}); },
+    mutationFn: async ({previewToken}: {previewToken?: string}) => unwrap(await api.POST("/config/publish", {params: {header: csrfHeader}, body: {message, expectedResourceVersion: draft.data?.resourceVersion ?? "", previewToken}})),
+    onSuccess: async () => { setMessage(""); setNotice("Publish accepted. Waiting for data-plane confirmation."); await refreshConfig(); },
   });
-  if (draft.isPending || objects.isPending) return <LoadingBlock label="Loading filesystem draft" />;
-  if (draft.isError || objects.isError) return <ErrorBlock message={(draft.error ?? objects.error)?.message ?? "Configuration could not be loaded."} retry={() => { void draft.refetch(); void objects.refetch(); }} />;
-  const changed = activeFile ? content !== activeFile.content : false;
+  const preview = useMutation({
+    mutationFn: async () => {
+      if (!draft.data) throw new Error("No filesystem draft is available.");
+      return unwrap<components["schemas"]["PreviewResult"]>(await api.POST("/config/preview", {params: {header: csrfHeader}, body: {expectedResourceVersion: draft.data.resourceVersion, envoyValidate: false}}));
+    },
+  });
+
+  if (draft.isPending || objects.isPending || schemas.isPending) return <LoadingBlock label="Loading filesystem draft and object schema" />;
+  if (draft.isError || objects.isError || schemas.isError) return <ErrorBlock message={(draft.error ?? objects.error ?? schemas.error)?.message ?? "Configuration could not be loaded."} retry={() => { void draft.refetch(); void objects.refetch(); void schemas.refetch(); }} />;
+
+  const selectObject = (item: ConfigObject) => {
+    if (dirty) { setNotice("Save or discard the current edit before switching objects."); return; }
+    setSelectedKey(objectKey(item));
+    setView("objects");
+  };
+  const switchView = (next: "objects" | "yaml") => {
+    if (dirty) { setNotice("Save or discard the current edit before switching views."); return; }
+    setView(next);
+  };
+  const startNew = () => {
+    const name = newName.trim();
+    if (!name) { setNotice("Give the new object a DNS-style name first."); return; }
+    if (dirty) { setNotice("Save or discard the current edit before creating an object."); return; }
+    const value = newObject(newKind, name);
+    setSelectedKey(`new:${newKind}:${name}`);
+    setFormValue(value);
+    setKindFilter(newKind);
+    setNewName("");
+    setView("objects");
+  };
+  const discardEdits = () => {
+    if (activeObject) {
+      setFormValue({...activeObject});
+    } else {
+      setFormValue(null);
+      setSelectedKey("");
+    }
+    if (activeFile) setContent(activeFile.content);
+    setNotice("Unsaved edits discarded.");
+  };
+  const error = saveYAML.error ?? saveObject.error ?? deleteObject.error ?? validate.error;
+
   return <div>
-    <PageHeading eyebrow="Configuration / filesystem truth" title="Shape the gateway." description="Edit the complete source without hiding advanced fields. Save, validate, and publish remain separate decisions." action={<div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => validate.mutate()} disabled={validate.isPending || changed}><Check size={16} /> Validate</Button><PublishDialog message={message} setMessage={setMessage} publish={() => publish.mutate()} pending={publish.isPending} disabled={changed || validation?.ok !== true} error={publish.error} /></div>} />
-    <div className="mb-5 flex flex-wrap items-center gap-2">
-      <Badge>{draft.data.sourceType}</Badge><Badge>{draft.data.files.length} files</Badge><Badge>{objects.data.total} objects</Badge><span className="ml-auto max-w-full truncate font-mono text-[.64rem] text-muted" title={draft.data.resourceVersion}>rv {draft.data.resourceVersion.slice(0, 12)}</span>
-    </div>
-    {(save.error || validate.error) ? <div role="alert" className="mb-5 border-l-4 border-red-800 bg-red-50 p-4 text-sm text-red-900">{errorMessage(save.error ?? validate.error)}</div> : null}
+    <PageHeading eyebrow="Configuration / filesystem truth" title="Shape the gateway." description="Use the object form for guided edits. Switch to YAML when you need the whole protocol, without losing fields the form cannot express." action={<div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => validate.mutate()} disabled={validate.isPending || dirty}><Check size={16} /> Validate</Button><PublishDialog message={message} setMessage={setMessage} preview={preview.data} previewing={preview.isPending} previewError={preview.error} requestPreview={() => preview.mutate()} publish={() => publish.mutate({previewToken: preview.data?.previewToken})} pending={publish.isPending} disabled={dirty || validation?.ok !== true} error={publish.error} /></div>} />
+    <div className="mb-5 flex flex-wrap items-center gap-2"><Badge>{draft.data.sourceType}</Badge><Badge>{draft.data.files.length} files</Badge><Badge>{objects.data.total} objects</Badge><span className="ml-auto max-w-full truncate font-mono text-[.64rem] text-muted" title={draft.data.resourceVersion}>rv {draft.data.resourceVersion.slice(0, 12)}</span></div>
+    {notice ? <div className="mb-5 flex items-start gap-3 border border-signal/40 bg-signal/10 p-4 text-sm text-[#7f2b18]" role="status"><TriangleAlert size={17} className="mt-0.5 shrink-0" /><p className="min-w-0 flex-1">{notice}</p><button className="font-mono text-xs underline" onClick={() => setNotice("")}>Dismiss</button></div> : null}
+    {error ? <div role="alert" className="mb-5 flex items-start gap-3 border border-red-800/30 bg-red-50 p-4 text-sm text-red-900"><TriangleAlert size={17} className="mt-0.5 shrink-0" /><span>{errorMessage(error)}</span></div> : null}
     {validation ? <ValidationStrip result={validation} /> : null}
-    <div className="grid min-h-[600px] overflow-hidden border border-ink bg-ink lg:grid-cols-[230px_1fr]">
-      <aside className="border-b border-white/15 bg-ink text-paper lg:border-b-0 lg:border-r">
-        <div className="border-b border-white/15 p-4"><p className="eyebrow text-white/40">Source files</p></div>
-        <div className="scrollbar-thin max-h-52 overflow-auto py-2 lg:max-h-[650px]">
-          {draft.data.files.map((file) => <button key={file.path} className={cn("flex w-full items-center gap-3 border-l-4 border-transparent px-4 py-3 text-left text-xs text-white/60 hover:bg-white/[.06] hover:text-white", file.path === activeFile?.path && "border-signal bg-white/[.08] text-white")} onClick={() => setActivePath(file.path)}><FileCode2 size={15} className="shrink-0" /><span className="truncate font-mono">{file.path.replace("config.d/", "")}</span></button>)}
-        </div>
-        <div className="border-t border-white/15 p-4"><p className="eyebrow mb-3 text-white/40">Object index</p><div className="flex flex-wrap gap-1.5">{Array.from(new Set(objects.data.items.map((item) => item.kind))).map((kind) => <Badge key={kind} className="border-white/15 bg-white/[.04] text-white/55">{kind}</Badge>)}</div></div>
-      </aside>
-      <section className="min-w-0 bg-[#171d1c]">
-        <div className="flex min-h-14 items-center justify-between gap-4 border-b border-white/15 px-4 text-paper"><div className="min-w-0"><p className="truncate font-mono text-xs">{activeFile?.path ?? "No source file"}</p></div><Button size="sm" disabled={!changed || save.isPending} onClick={() => save.mutate()}><Save size={14} /> {save.isPending ? "Saving…" : "Save draft"}</Button></div>
-        {activeFile ? <Suspense fallback={<div className="grid min-h-[520px] place-items-center text-white/50">Loading Monaco…</div>}><CodeEditor value={content} onChange={setContent} language="yaml" /></Suspense> : <div className="grid min-h-[520px] place-items-center text-white/45"><div className="text-center"><Braces className="mx-auto" /><p className="mt-3">No source files yet.</p></div></div>}
-      </section>
-    </div>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink/20 pb-3"><div className="flex items-center gap-1" role="tablist" aria-label="Configuration editing views"><ViewTab active={view === "objects"} onClick={() => switchView("objects")} icon={<Braces size={15} />}>Objects</ViewTab><ViewTab active={view === "yaml"} onClick={() => switchView("yaml")} icon={<FileCode2 size={15} />}>YAML source</ViewTab></div>{dirty ? <div className="flex items-center gap-3"><Badge tone="warning">Unsaved edits</Badge><Button variant="ghost" size="sm" onClick={discardEdits}>Discard</Button></div> : <span className="font-mono text-[.64rem] uppercase tracking-wider text-muted">Saved filesystem state</span>}</div>
+    {view === "objects" ? <ObjectWorkspace objects={filteredObjects} allObjects={objects.data.items} kindFilter={kindFilter} setKindFilter={setKindFilter} selectedKey={selectedKey} selectObject={selectObject} formValue={formValue} schema={selectedSchema} schemas={schemas.data} onChange={setFormValue} onSave={() => saveObject.mutate()} saving={saveObject.isPending} onDelete={() => { if (activeObject && window.confirm(`Delete ${activeObject.kind}/${activeObject.metadata.name}?`)) deleteObject.mutate(); }} canDelete={Boolean(activeObject)} newKind={newKind} newName={newName} setNewKind={setNewKind} setNewName={setNewName} startNew={startNew} /> : <YamlWorkspace draft={draft.data} activeFile={activeFile} activePath={activePath} setActivePath={setActivePath} content={content} setContent={setContent} save={() => saveYAML.mutate()} saving={saveYAML.isPending} />}
   </div>;
 }
 
-function ValidationStrip({result}: {result: ValidationResult}) {
-  return <Panel className={`mb-5 border-l-4 ${result.ok ? "border-l-healthy" : "border-l-red-700"}`}><div className="flex flex-wrap items-start gap-4 p-4"><div className={`grid h-9 w-9 place-items-center ${result.ok ? "bg-healthy text-white" : "bg-red-700 text-white"}`}>{result.ok ? <Check size={18} /> : <TriangleAlert size={18} />}</div><div className="min-w-0 flex-1"><p className="font-semibold">{result.ok ? "Draft compiles cleanly" : "Validation found blocking diagnostics"}</p><p className="mt-1 text-xs text-muted">{result.results.length ? result.results.map((item) => `${item.stage}: ${item.message}`).join(" · ") : `IR ${result.irVersion ?? "ready"}`}</p></div><Badge tone={result.ok ? "healthy" : "danger"}>{result.mode}</Badge></div></Panel>;
+function ObjectWorkspace({objects, allObjects, kindFilter, setKindFilter, selectedKey, selectObject, formValue, schema, schemas, onChange, onSave, saving, onDelete, canDelete, newKind, newName, setNewKind, setNewName, startNew}: {objects: ConfigObject[]; allObjects: ConfigObject[]; kindFilter: ConfigKind | "all"; setKindFilter: (value: ConfigKind | "all") => void; selectedKey: string; selectObject: (item: ConfigObject) => void; formValue: FormObject | null; schema: ReturnType<typeof schemaForKind> | null; schemas: SchemaBundle; onChange: (value: FormObject) => void; onSave: () => void; saving: boolean; onDelete: () => void; canDelete: boolean; newKind: ConfigKind; newName: string; setNewKind: (value: ConfigKind) => void; setNewName: (value: string) => void; startNew: () => void}) {
+  return <div className="grid min-h-[680px] overflow-hidden border border-ink bg-paper shadow-panel lg:grid-cols-[250px_minmax(0,1fr)]"><aside className="border-b border-ink/15 bg-ink text-paper lg:border-b-0 lg:border-r"><div className="border-b border-white/15 p-4"><div className="flex items-center justify-between gap-3"><div><p className="eyebrow text-white/45">Object navigator</p><p className="mt-2 text-sm font-semibold">Protocol resources</p></div><Badge className="border-white/15 bg-white/[.05] text-white/60">{allObjects.length}</Badge></div><div className="mt-4 flex gap-1 overflow-x-auto pb-1"><FilterButton active={kindFilter === "all"} onClick={() => setKindFilter("all")}>All</FilterButton>{kinds.map((kind) => <FilterButton key={kind} active={kindFilter === kind} onClick={() => setKindFilter(kind)}>{kind}</FilterButton>)}</div></div><div className="scrollbar-thin max-h-72 overflow-auto py-2 lg:max-h-[610px]">{objects.map((item) => <button key={objectKey(item)} className={cn("flex w-full items-start gap-3 border-s border-transparent px-4 py-3 text-left transition hover:bg-white/[.06]", objectKey(item) === selectedKey && "border-s-2 border-signal bg-white/[.08]")} onClick={() => selectObject(item)}><span className="mt-1 h-2 w-2 shrink-0 bg-signal/70" /><span className="min-w-0"><span className="block truncate font-mono text-xs text-white/90">{item.metadata.name}</span><span className="mt-1 block text-[.68rem] text-white/45">{item.kind}</span></span></button>)}{objects.length === 0 ? <p className="px-4 py-6 text-xs leading-5 text-white/45">No objects in this view. Create one below or switch to YAML source.</p> : null}</div><div className="border-t border-white/15 p-4"><p className="eyebrow text-white/45">Create object</p><div className="mt-3 grid gap-2"><select className="min-h-10 border border-white/20 bg-white/[.08] px-3 text-xs text-white" value={newKind} onChange={(event) => setNewKind(event.target.value as ConfigKind)} aria-label="New object kind">{kinds.map((kind) => <option key={kind} value={kind} className="text-ink">{kind}</option>)}</select><Input className="border-white/20 bg-white/[.08] text-white placeholder:text-white/35" value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="object-name" aria-label="New object name" /><Button type="button" size="sm" variant="primary" onClick={startNew}><Plus size={14} /> Start object</Button></div></div></aside><section className="min-w-0 bg-paper"><div className="flex min-h-16 flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4"><div className="min-w-0">{formValue ? <><p className="eyebrow text-muted">{String(formValue.kind)} / draft editor</p><h2 className="mt-1 truncate font-display text-3xl">{objectName(formValue) || "Unnamed object"}</h2></> : <><p className="eyebrow text-muted">Guided configuration</p><h2 className="mt-1 font-display text-3xl">Choose an object</h2></>}</div>{formValue ? <div className="flex flex-wrap gap-2"><Button variant="danger" size="sm" onClick={onDelete} disabled={!canDelete || saving}><Trash2 size={14} /> Delete</Button></div> : null}</div><div className="p-5 md:p-7">{formValue && schema ? <>{formValue.kind === "Upstream" ? <KubernetesSnapshot value={formValue} onChange={onChange} /> : null}<ObjectForm bundle={schemas} schema={schema} value={formValue} onChange={onChange} onSave={onSave} saving={saving} /></> : <EmptyObjectState />}</div></section></div>;
 }
 
-function PublishDialog({message, setMessage, publish, pending, disabled, error}: {message: string; setMessage: (value: string) => void; publish: () => void; pending: boolean; disabled: boolean; error: Error | null}) {
-  return <Dialog><DialogTrigger asChild><Button disabled={disabled}><Rocket size={16} /> Review & publish</Button></DialogTrigger><DialogContent title="Publish this draft" description="The compiled IR will be applied to xDS, then held until Envoy confirms the observed version."><div className="grid gap-5"><div className="border border-line bg-white/50 p-4 text-sm"><p className="font-semibold">Preflight</p><ul className="mt-3 grid gap-2 text-muted"><li>✓ Draft saved at current resource version</li><li>✓ Compile validation succeeded</li><li>• Envoy confirmation follows delivery</li></ul></div><Field label="Change message" hint="Describe operator intent; this is stored with the immutable version."><Input value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} placeholder="Route checkout traffic to v2" /></Field>{error ? <p role="alert" className="text-sm text-red-800">{errorMessage(error)}</p> : null}<Button size="lg" onClick={publish} disabled={pending || !message.trim()}>{pending ? "Publishing…" : "Publish to Envoy"}</Button></div></DialogContent></Dialog>;
+function YamlWorkspace({draft, activeFile, activePath, setActivePath, content, setContent, save, saving}: {draft: Draft; activeFile?: Draft["files"][number]; activePath: string; setActivePath: (value: string) => void; content: string; setContent: (value: string) => void; save: () => void; saving: boolean}) {
+  return <div className="grid min-h-[680px] overflow-hidden border border-ink bg-ink lg:grid-cols-[230px_1fr]"><aside className="border-b border-white/15 bg-ink text-paper lg:border-b-0 lg:border-r"><div className="border-b border-white/15 p-4"><p className="eyebrow text-white/40">Source files</p><p className="mt-2 text-xs leading-5 text-white/50">The YAML view is the escape hatch. Every field remains available here.</p></div><div className="scrollbar-thin max-h-52 overflow-auto py-2 lg:max-h-[650px]">{draft.files.map((file) => <button key={file.path} className={cn("flex w-full items-center gap-3 border-s border-transparent px-4 py-3 text-left text-xs text-white/60 hover:bg-white/[.06] hover:text-white", file.path === activeFile?.path && "border-s-2 border-signal bg-white/[.08] text-white")} onClick={() => setActivePath(file.path)}><FileCode2 size={15} className="shrink-0" /><span className="truncate font-mono">{file.path.replace("config.d/", "")}</span></button>)}</div></aside><section className="min-w-0 bg-[#171d1c]"><div className="flex min-h-16 items-center justify-between gap-4 border-b border-white/15 px-4 text-paper"><div className="min-w-0"><p className="eyebrow text-white/40">Expert source</p><p className="truncate font-mono text-xs">{activeFile?.path ?? "No source file"}</p></div><Button size="sm" disabled={!activeFile || content === activeFile.content || saving} onClick={save}><Save size={14} /> {saving ? "Saving…" : "Save source"}</Button></div>{activeFile ? <Suspense fallback={<div className="grid min-h-[520px] place-items-center text-white/50">Loading Monaco…</div>}><CodeEditor value={content} onChange={setContent} language="yaml" /></Suspense> : <div className="grid min-h-[520px] place-items-center text-white/45"><div className="text-center"><Braces className="mx-auto" /><p className="mt-3">No source files yet.</p></div></div>}</section></div>;
+}
+
+function ViewTab({active, onClick, icon, children}: {active: boolean; onClick: () => void; icon: React.ReactNode; children: string}) {
+  return <button type="button" role="tab" aria-selected={active} onClick={onClick} className={cn("inline-flex min-h-10 items-center gap-2 border-b-2 px-3 text-sm font-semibold text-muted transition hover:text-ink", active ? "border-signal text-ink" : "border-transparent")}>{icon}{children}</button>;
+}
+
+function FilterButton({active, onClick, children}: {active: boolean; onClick: () => void; children: string}) {
+  return <button type="button" onClick={onClick} className={cn("shrink-0 border border-white/15 px-2 py-1 font-mono text-[.62rem] text-white/50 transition hover:border-white/35 hover:text-white", active && "border-signal bg-signal text-white")}>{children}</button>;
+}
+
+function EmptyObjectState() {
+  return <div className="grid min-h-[420px] place-items-center border border-dashed border-line px-6 text-center"><div><RefreshCw className="mx-auto text-signal" size={24} /><h3 className="mt-4 font-display text-2xl">Select a resource to begin</h3><p className="mx-auto mt-2 max-w-md text-sm leading-6 text-muted">The form reads the saved filesystem draft. Create a resource from the navigator or use YAML source for a full-document edit.</p></div></div>;
+}
+
+function ValidationStrip({result}: {result: ValidationResult}) {
+  return <Panel className={`mb-5 border-t-2 ${result.ok ? "border-t-healthy" : "border-t-red-700"}`}><div className="flex flex-wrap items-start gap-4 p-4"><div className={`grid h-9 w-9 place-items-center ${result.ok ? "bg-healthy text-white" : "bg-red-700 text-white"}`}>{result.ok ? <Check size={18} /> : <TriangleAlert size={18} />}</div><div className="min-w-0 flex-1"><p className="font-semibold">{result.ok ? "Draft compiles cleanly" : "Validation found blocking diagnostics"}</p><p className="mt-1 text-xs text-muted">{result.results.length ? result.results.map((item) => `${item.stage}: ${item.message}`).join(" · ") : `IR ${result.irVersion ?? "ready"}`}</p></div><Badge tone={result.ok ? "healthy" : "danger"}>{result.mode}</Badge></div></Panel>;
+}
+
+function PublishDialog({message, setMessage, preview, previewing, previewError, requestPreview, publish, pending, disabled, error}: {message: string; setMessage: (value: string) => void; preview?: components["schemas"]["PreviewResult"]; previewing: boolean; previewError: Error | null; requestPreview: () => void; publish: () => void; pending: boolean; disabled: boolean; error: Error | null}) {
+  return <Dialog><DialogTrigger asChild><Button disabled={disabled}><Rocket size={16} /> Review & publish</Button></DialogTrigger><DialogContent title="Publish this draft" description="The compiled IR will be applied to xDS, then held until Envoy confirms the observed version."><div className="grid gap-5"><div className="border border-line bg-white/50 p-4 text-sm"><p className="font-semibold">Preflight</p><ul className="mt-3 grid gap-2 text-muted"><li>✓ Draft saved at current resource version</li><li>{preview?.ok ? "✓ Preview token bound to this draft" : "• Preview this draft before publishing"}</li><li>• Envoy confirmation follows delivery</li></ul></div>{preview?.ok ? <p className="text-sm text-healthy">Preview is valid: {preview.resourceDiff.changes.length} compiled resource changes.</p> : <Button variant="secondary" onClick={requestPreview} disabled={previewing}>{previewing ? "Building preview…" : "Build publish preview"}</Button>}{previewError ? <p role="alert" className="text-sm text-red-800">{errorMessage(previewError)}</p> : null}<Field label="Change message" hint="Describe operator intent; this is stored with the immutable version."><Input value={message} maxLength={500} onChange={(event) => setMessage(event.target.value)} placeholder="Route checkout traffic to v2" /></Field>{error ? <p role="alert" className="text-sm text-red-800">{errorMessage(error)}</p> : null}<Button size="lg" onClick={publish} disabled={pending || !message.trim() || !preview?.ok}>{pending ? "Publishing…" : "Publish to Envoy"}</Button></div></DialogContent></Dialog>;
+}
+
+function objectKey(item: Pick<ConfigObject, "kind" | "metadata"> | FormObject) {
+  const kind = typeof item.kind === "string" ? item.kind : "";
+  return `${kind}:${objectName(item as FormObject)}`;
 }
 
 function errorMessage(error: Error | null) {

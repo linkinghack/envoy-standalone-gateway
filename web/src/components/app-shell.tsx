@@ -1,5 +1,5 @@
 import {useMutation, useQueryClient} from "@tanstack/react-query";
-import {Activity, Braces, Cable, FileKey2, Gauge, LogOut, Menu, ServerCog, X} from "lucide-react";
+import {Activity, Archive, BarChart3, Braces, Cable, FileKey2, Gauge, LogOut, Menu, ServerCog, X} from "lucide-react";
 import {useState, type ReactNode} from "react";
 import {NavLink} from "react-router-dom";
 import {api, csrfHeader, unwrapVoid} from "../api/client";
@@ -10,10 +10,12 @@ import {Button} from "./ui/button";
 const navigation = [
   {to: "/", label: "Overview", code: "01", icon: Gauge},
   {to: "/configuration", label: "Configuration", code: "02", icon: Braces},
-  {to: "/runtime", label: "Runtime", code: "03", icon: Activity},
-  {to: "/certificates", label: "Certificates", code: "04", icon: FileKey2},
-  {to: "/expert", label: "Expert", code: "05", icon: Cable},
-  {to: "/system", label: "System", code: "06", icon: ServerCog},
+  {to: "/releases", label: "Releases", code: "03", icon: Archive},
+  {to: "/stats", label: "Traffic", code: "04", icon: BarChart3},
+  {to: "/runtime", label: "Runtime", code: "05", icon: Activity},
+  {to: "/certificates", label: "Certificates", code: "06", icon: FileKey2},
+  {to: "/expert", label: "Expert", code: "07", icon: Cable},
+  {to: "/system", label: "System", code: "08", icon: ServerCog},
 ];
 
 export function AppShell({children}: {children: ReactNode}) {
@@ -35,8 +37,8 @@ export function AppShell({children}: {children: ReactNode}) {
       <div className="flex h-full flex-col">
         <div className="hidden border-b border-white/15 p-7 lg:block"><Brand /></div>
         <nav aria-label="Primary" className="flex-1 overflow-auto py-5">
-          {navigation.map(({to, label, code, icon: Icon}) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({isActive}) => cn("group grid grid-cols-[32px_1fr_20px] items-center gap-3 border-l-4 border-transparent px-6 py-4 text-sm text-white/65 transition hover:bg-white/[.055] hover:text-white", isActive && "border-signal bg-white/[.07] text-white")}>
-            <span className="font-mono text-[.62rem] text-white/35">{code}</span><span className="flex items-center gap-3 font-medium"><Icon size={17} /> {label}</span><span className="h-px bg-white/20 transition group-hover:bg-signal" />
+          {navigation.map(({to, label, code, icon: Icon}) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({isActive}) => cn("group grid grid-cols-[32px_1fr_20px] items-center gap-3 border-y border-transparent px-6 py-4 text-sm text-white/65 transition hover:bg-white/[.055] hover:text-white", isActive && "border-white/10 bg-white/[.07] text-white")}>
+            {({isActive}) => <><span className="font-mono text-[.62rem] text-white/35">{code}</span><span className="flex items-center gap-3 font-medium"><Icon size={17} /> {label}</span><span className={cn("h-1.5 w-1.5 justify-self-end bg-white/20 transition group-hover:bg-signal", isActive && "bg-signal")} /></>}
           </NavLink>)}
         </nav>
         <div className="border-t border-white/15 p-5">

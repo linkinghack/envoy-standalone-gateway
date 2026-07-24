@@ -21,6 +21,86 @@ test("mobile navigation preserves every primary destination", async ({page}, tes
   await expect(page.getByRole("heading", {name: "What Envoy sees."})).toBeVisible();
 });
 
+test("releases workbench previews a draft and exposes confirmation evidence", async ({page}) => {
+  await mockAuthenticatedGateway(page);
+  await page.route("**/api/v1/config/draft", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "draft-rv-1", files: [{path: "config.d/listener.yaml", content: "kind: Listener"}]})}));
+  await page.route(/\/api\/v1\/config\/versions(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [{id: 2, createdAt: "2026-07-23T12:00:00Z", author: "admin", message: "edge listener", mode: "xds", irVersion: "ir-2", state: "effective", parentId: 1}], total: 1})}));
+  await page.route(/\/api\/v1\/config\/publish-runs(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [{id: 9, versionId: 2, triggerBy: "admin", state: "EFFECTIVE", baseResourceVersion: "draft-rv-1", diagnostics: [], diff: {}, createdAt: "2026-07-23T12:00:00Z", updatedAt: "2026-07-23T12:01:00Z"}], total: 1})}));
+  await page.route("**/api/v1/config/versions/2", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({id: 2, createdAt: "2026-07-23T12:00:00Z", author: "admin", message: "edge listener", mode: "xds", irVersion: "ir-2", state: "effective", parentId: 1})}));
+  await page.route("**/api/v1/config/versions/2/config", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "snapshot-2", files: [{path: "config.d/listener.yaml", content: "kind: Listener"}]})}));
+  await page.route("**/api/v1/config/versions/2/compiled**", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({version: "ir-2", resources: []})}));
+  await page.route("**/api/v1/config/versions/2/diff**", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({from: 1, to: 2, files: [{path: "config.d/listener.yaml", status: "changed"}], changes: [{kind: "listener", name: "edge", status: "changed"}]})}));
+  await page.route("**/api/v1/config/preview", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({ok: true, mode: "xds", draftResourceVersion: "draft-rv-1", previewToken: "v1:preview", diagnostics: [], sourceDiff: {from: 1, to: 2, files: []}, resourceDiff: {changes: []}, target: {irVersion: "ir-preview", counts: {listeners: 1, clusters: 0, routes: 0, endpoints: 0, secrets: 0}}})}));
+  await page.goto("/releases");
+  await expect(page.getByRole("heading", {name: "Ship with evidence."})).toBeVisible();
+  await page.getByRole("button", {name: "Preview current draft"}).click();
+  await expect(page.getByText("Preview is ready for operator review.")).toBeVisible();
+  await expect(page.getByText("Envoy confirmed")).toBeVisible();
+  await expect(page.getByText("edge listener").first()).toBeVisible();
+});
+
+test("traffic workbench switches window and dimension with bounded telemetry", async ({page}) => {
+  await mockAuthenticatedGateway(page);
+  await page.route(/\/api\/v1\/stats\/overview(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({window: "15m0s", collectedAt: "2026-07-23T12:00:00Z", startedAt: "2026-07-23T11:45:00Z", stale: false, series: 7, byDimension: {route: 4, cluster: 3}, requestsRate: 18.4, successRate: 0.987, status: {"2xx": 17, "3xx": 0.4, "4xx": 0.7, "5xx": 0.3}, latency: {p50: 12, p90: 38, p99: 92}, connections: 6, health: {total: 4, healthy: 3, degraded: 1, healthyRate: 0.75}, circuit: {remainingRequests: 94, remainingConnections: 48}, reset: true})}));
+  await page.route(/\/api\/v1\/stats\/series(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [
+    {key: {dim: "route", name: "rt/checkout/primary", metric: "requests_total"}, kind: "counter", points: [{at: "2026-07-23T11:59:00Z", value: 16}, {at: "2026-07-23T12:00:00Z", value: 18}], resetAt: null},
+    {key: {dim: "route", name: "rt/checkout/primary", metric: "responses_2xx"}, kind: "counter", points: [{at: "2026-07-23T11:59:00Z", value: 15}, {at: "2026-07-23T12:00:00Z", value: 17}], resetAt: null},
+    {key: {dim: "route", name: "rt/checkout/primary", metric: "responses_5xx"}, kind: "counter", points: [{at: "2026-07-23T11:59:00Z", value: 0}, {at: "2026-07-23T12:00:00Z", value: 1}], resetAt: null},
+    {key: {dim: "route", name: "rt/checkout/primary", metric: "latency_ms.p99"}, kind: "gauge", points: [{at: "2026-07-23T11:59:00Z", value: 76}, {at: "2026-07-23T12:00:00Z", value: 92}]},
+  ], total: 4, window: "15m0s"})}));
+  await page.goto("/stats");
+  await expect(page.getByRole("heading", {name: "Follow the flow."})).toBeVisible();
+  await expect(page.getByText("A counter reset was detected")).toBeVisible();
+  await expect(page.getByText("18.4 /s")).toBeVisible();
+  await expect(page.getByText("rt/checkout/primary")).toBeVisible();
+  await page.getByRole("button", {name: "cluster"}).click();
+  await expect(page.getByRole("heading", {name: "cluster inventory"})).toBeVisible();
+  await page.getByRole("button", {name: "1h"}).click();
+  await expect(page.getByRole("button", {name: "1h"})).toHaveAttribute("aria-pressed", "true");
+});
+
+test("configuration snapshots a Kubernetes Service into static endpoints", async ({page}) => {
+  await mockAuthenticatedGateway(page);
+  const upstream = {apiVersion: "esgw/v1alpha1", kind: "Upstream", metadata: {name: "payments"}, spec: {dns: {hostname: "payments.internal", port: 80}}};
+  const schema = {
+    oneOf: [{$ref: "#/$defs/Upstream"}],
+    $defs: {Upstream: {type: "object", properties: {
+      apiVersion: {const: "esgw/v1alpha1"}, kind: {const: "Upstream"},
+      metadata: {type: "object", properties: {name: {type: "string"}}},
+      spec: {type: "object", properties: {
+        endpoints: {type: "array", items: {type: "object", properties: {address: {type: "string"}, port: {type: "integer"}}}},
+        dns: {type: "object", properties: {hostname: {type: "string"}, port: {type: "integer"}}},
+      }},
+    }}},
+  };
+  let savedBody: Record<string, unknown> | null = null;
+  await page.route("**/api/v1/config/draft", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "draft-rv-1", files: [{path: "config.d/upstream.yaml", content: "kind: Upstream"}]})}));
+  await page.route(/\/api\/v1\/config\/objects(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [upstream], total: 1, resourceVersion: "draft-rv-1"})}));
+  await page.route("**/api/v1/config/schemas", async (route) => await route.fulfill({status: 200, contentType: "application/schema+json", body: JSON.stringify(schema)}));
+  await page.route("**/api/v1/disco/environment", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({state: "active", kubernetes: true, namespaces: ["shop"], observedAt: "2026-07-24T12:00:00Z", stale: false})}));
+  await page.route(/\/api\/v1\/disco\/k8s\/services(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [{namespace: "shop", name: "payments", readyEndpoints: 2, ports: [{name: "http", port: 80, targetPort: "8080", protocol: "TCP"}]}], total: 1})}));
+  await page.route("**/api/v1/disco/k8s/services/shop/payments", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({namespace: "shop", name: "payments", headless: false, snapshots: [{port: {name: "http", port: 80, targetPort: "8080", protocol: "TCP"}, endpoints: [{address: "10.0.0.8", port: 8080}, {address: "10.0.0.9", port: 8080}]}]})}));
+  await page.route("**/api/v1/config/objects/Upstream/payments**", async (route) => {
+    savedBody = route.request().postDataJSON() as Record<string, unknown>;
+    await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({draftResourceVersion: "draft-rv-2", object: savedBody})});
+  });
+
+  await page.goto("/configuration");
+  await page.getByRole("button", {name: /payments/}).click();
+  await page.getByRole("button", {name: /Snapshot a Kubernetes Service/}).click();
+  await page.getByRole("combobox", {name: "Namespace", exact: true}).selectOption("shop");
+  await page.getByRole("combobox", {name: "Service", exact: true}).selectOption("shop/payments");
+  await page.getByRole("combobox", {name: "Service port", exact: true}).selectOption("80");
+  await expect(page.getByText("10.0.0.8:8080")).toBeVisible();
+  await page.getByRole("button", {name: "Use 2 endpoints"}).click();
+  await page.getByRole("button", {name: "Save object"}).click();
+
+  await expect.poll(() => savedBody).not.toBeNull();
+  expect(savedBody).toMatchObject({spec: {endpoints: [{address: "10.0.0.8", port: 8080}, {address: "10.0.0.9", port: 8080}]}});
+  expect(JSON.stringify(savedBody)).not.toContain("kubernetesService");
+  expect(JSON.stringify(savedBody)).not.toContain("payments.internal");
+});
+
 test("fresh gateways show the one-time bootstrap surface", async ({page}) => {
   await page.route("**/api/v1/auth/bootstrap", async (route) => {
     await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({required: true, expiresAt: "2026-07-22T12:30:00Z"})});

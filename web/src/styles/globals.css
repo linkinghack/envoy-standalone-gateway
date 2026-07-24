@@ -39,10 +39,6 @@ button, a, input, textarea, [tabindex]:not([tabindex="-1"]) { outline-offset: 3p
 
 .canvas-grid {
   background-color: rgb(var(--canvas));
-  background-image:
-    linear-gradient(rgba(16, 23, 22, .035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(16, 23, 22, .035) 1px, transparent 1px);
-  background-size: 32px 32px;
 }
 
 .noise::after {
