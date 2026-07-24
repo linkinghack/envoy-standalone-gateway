@@ -8,6 +8,8 @@
 
 API 增加 publish run 列表/详情/recheck。响应公开状态、触发者、version、诊断、diff 和时间，不公开内部 DB 表细节。版本详情关联对应 publish run，使 UI 能区分 validation、delivery 与 data-plane confirmation。
 
+compile mode 只允许一个默认来源：运行中 draft 的 validate/preview/compiled 省略 mode 时使用 M-CORE 注入的实际交付模式；历史 compiled/resource diff 省略 mode 时使用目标版本记录的 immutable mode。客户端不得猜测或固定为 xDS。
+
 ## 2. 双视角 preview
 
 新增 `POST /config/preview`，输入 `expectedResourceVersion`、mode 与是否 F7，输出：
@@ -31,6 +33,8 @@ API 增加 publish run 列表/详情/recheck。响应公开状态、触发者、
 
 配置页发布按钮改为先获取 preview；有 error diagnostics、resourceVersion 漂移或零资源变化时不可发布。确认中状态不以成功色展示。
 
+回滚对话框必须明确“覆盖当前草稿”的 force 语义；确认后请求携带 `force=true`。publish/rollback 接受响应中的新版本 ID 是后续证据查询的唯一选择源，页面不得继续用旧选中版本推断新运行状态。
+
 ## 5. 统计模型
 
 逐路由统计使用 Envoy `config.route.v3.Route.stat_prefix`，命名 `rt/<route>/<rule-name-or-index>`。该字段由真实已匹配 Route 自身计数，不复制或近似 match 语义；官方说明其指标位于 `vhost.<virtual-host>.route.<stat-prefix>`，与 virtual cluster 指标同口径。来源：[Envoy HTTP Route API](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/route/v3/route_components.proto.html)。
@@ -47,5 +51,6 @@ API 增加 publish run 列表/详情/recheck。响应公开状态、触发者、
 - diff/API：source/resource preview、历史双视角、OpenAPI contract/generation；
 - compile/state：route stat prefix proto/golden，stats 名称归属、rate reset、overview；
 - real Envoy：两 route/两 cluster 发流后 admin stats 与 API 序列独立；
+- real static：bootstrap config dump 中只读取精确 `node.metadata["esgw.config_version"]` 作为版本；不得用 hot-restart epoch 或任意 metadata 代替 IR version；
 - Web：schema form round-trip、preview/publish/confirm、history/diff/rollback、stats 窗口，桌面与移动端；
 - 收口：Go 全门禁、Web check、三版本 validate、相关 static/ADS e2e 和 clean diff。
