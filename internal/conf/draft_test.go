@@ -1,6 +1,7 @@
 package conf
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,5 +75,22 @@ func TestSnapshot(t *testing.T) {
 	}
 	if _, err := Snapshot(data, 7, SnapshotMeta{Seq: 7}); err == nil {
 		t.Fatal("expected duplicate snapshot error")
+	}
+}
+
+func TestSnapshotWithHashRejectsChangedSource(t *testing.T) {
+	data := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(data, "config.d"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "config.d", "a.yaml"), []byte(listenerYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := snapshotWithHash(data, 1, SnapshotMeta{Seq: 1}, "stale")
+	if !errors.Is(err, ErrDraftChanged) {
+		t.Fatalf("err=%v, want ErrDraftChanged", err)
+	}
+	if _, statErr := os.Stat(filepath.Join(data, "versions", "000001")); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("failed snapshot was committed: %v", statErr)
 	}
 }

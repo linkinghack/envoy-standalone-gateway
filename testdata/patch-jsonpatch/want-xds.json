@@ -120,7 +120,8 @@
               "route": {
                 "cluster": "us/user-svc",
                 "timeout": "15s"
-              }
+              },
+              "stat_prefix": "rt/api/0"
             }
           ]
         }
@@ -128,5 +129,5 @@
     }
   },
   "secrets": {},
-  "version": "4fd7994bc749"
+  "version": "c74979850607"
 }

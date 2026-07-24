@@ -256,6 +256,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/per-ip/0",
               "typed_per_filter_config": {
                 "envoy.filters.http.local_ratelimit": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit",
@@ -324,6 +325,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/per-tenant/0",
               "typed_per_filter_config": {
                 "envoy.filters.http.local_ratelimit": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.local_ratelimit.v3.LocalRateLimit",
@@ -395,6 +397,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/app/0",
               "typed_per_filter_config": {
                 "envoy.filters.http.rbac": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBACPerRoute",
@@ -442,5 +445,5 @@
     }
   },
   "secrets": {},
-  "version": "05d36e6d0fe6"
+  "version": "0fd1b500d374"
 }

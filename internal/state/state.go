@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -120,6 +121,65 @@ type SeriesQuery struct {
 	Dim    string
 	Name   string
 	Metric string
+	Limit  int
+}
+
+// MetricKind identifies how a series should be interpreted by the query
+// layer. Envoy counters are differentiated from gauges before rate math.
+type MetricKind string
+
+const (
+	// MetricCounter marks cumulative values that query code converts to rates.
+	MetricCounter MetricKind = "counter"
+	// MetricGauge marks instantaneous values that query code returns directly.
+	MetricGauge MetricKind = "gauge"
+)
+
+// SeriesView is the public, ordered query representation. Null values in
+// Points indicate a counter reset or an unavailable sample boundary.
+type SeriesView struct {
+	Key     SeriesKey     `json:"key"`
+	Kind    MetricKind    `json:"kind"`
+	Points  []MetricPoint `json:"points"`
+	ResetAt *time.Time    `json:"resetAt,omitempty"`
+}
+
+// MetricPoint is one timestamped public sample; nil Value marks a reset gap.
+type MetricPoint struct {
+	At    time.Time `json:"at"`
+	Value *float64  `json:"value"`
+}
+
+// StatsOverview is a bounded aggregate suitable for the console overview.
+type StatsOverview struct {
+	Window       string             `json:"window"`
+	CollectedAt  time.Time          `json:"collectedAt,omitempty"`
+	StartedAt    time.Time          `json:"startedAt,omitempty"`
+	Stale        bool               `json:"stale"`
+	Series       int                `json:"series"`
+	ByDimension  map[string]int     `json:"byDimension"`
+	RequestsRate float64            `json:"requestsRate"`
+	SuccessRate  *float64           `json:"successRate,omitempty"`
+	Status       map[string]float64 `json:"status"`
+	Latency      map[string]float64 `json:"latency"`
+	Connections  int64              `json:"connections"`
+	Health       StatsHealth        `json:"health"`
+	Circuit      StatsCircuit       `json:"circuit"`
+	Reset        bool               `json:"reset"`
+}
+
+// StatsHealth summarizes endpoint membership health for the selected window.
+type StatsHealth struct {
+	Total       int64    `json:"total"`
+	Healthy     int64    `json:"healthy"`
+	Degraded    int64    `json:"degraded"`
+	HealthyRate *float64 `json:"healthyRate,omitempty"`
+}
+
+// StatsCircuit summarizes remaining request and connection breaker capacity.
+type StatsCircuit struct {
+	RemainingRequests    int64 `json:"remainingRequests"`
+	RemainingConnections int64 `json:"remainingConnections"`
 }
 
 // Service implements M-STATE read-only collection and confirmation.
@@ -135,6 +195,7 @@ type Service struct {
 	confirmCh     map[int]chan<- VersionConfirmEvent
 	nextSub       int
 	confirmCancel context.CancelFunc
+	confirmDone   <-chan struct{}
 	series        *SeriesStore
 	collectMu     sync.Mutex
 	adminMu       sync.Mutex
@@ -273,21 +334,85 @@ func (s *Service) Series(_ context.Context, q SeriesQuery) ([]Series, error) {
 	if s.series == nil {
 		return nil, nil
 	}
-	all := s.series.Snapshot()
-	out := make([]Series, 0, len(all))
-	for _, item := range all {
-		if q.Dim != "" && q.Dim != item.Key.Dim {
-			continue
-		}
-		if q.Name != "" && q.Name != item.Key.Name {
-			continue
-		}
-		if q.Metric != "" && q.Metric != item.Key.Metric {
-			continue
-		}
-		out = append(out, item)
+	return s.series.SnapshotMatching(q), nil
+}
+
+// QuerySeries converts raw ring samples into ordered console points. Counter
+// resets produce a nil point, never a negative rate/value.
+func (s *Service) QuerySeries(ctx context.Context, q SeriesQuery, window time.Duration) ([]SeriesView, error) {
+	series, err := s.Series(ctx, q)
+	if err != nil {
+		return nil, err
 	}
-	return out, nil
+	return BuildSeriesViews(series, window), nil
+}
+
+// QuerySeriesSummary returns allocation-bounded views containing only the
+// points needed by overview aggregation.
+func (s *Service) QuerySeriesSummary(_ context.Context, q SeriesQuery, window time.Duration) ([]SeriesView, error) {
+	if s.series == nil {
+		return nil, nil
+	}
+	return s.series.SummaryMatching(q, window), nil
+}
+
+// BuildSeriesViews converts raw series into ordered rate/gauge points.
+func BuildSeriesViews(series []Series, window time.Duration) []SeriesView {
+	if window <= 0 {
+		window = 15 * time.Minute
+	}
+	views := make([]SeriesView, 0, len(series))
+	for _, item := range series {
+		points := item.OrderedPoints()
+		view := SeriesView{Key: item.Key, Kind: metricKind(item.Kind), Points: make([]MetricPoint, 0, len(points))}
+		if len(points) == 0 {
+			views = append(views, view)
+			continue
+		}
+		cutoff := points[len(points)-1].At.Add(-window)
+		var previous int64
+		var previousAt time.Time
+		var havePrevious bool
+		for _, point := range points {
+			visible := !point.At.Before(cutoff)
+			if view.Kind == MetricCounter {
+				if !havePrevious {
+					if visible {
+						view.Points = append(view.Points, MetricPoint{At: point.At})
+					}
+				} else if point.Value < previous {
+					if visible {
+						at := point.At
+						view.ResetAt = &at
+						view.Points = append(view.Points, MetricPoint{At: point.At})
+					}
+				} else if visible {
+					seconds := point.At.Sub(previousAt).Seconds()
+					if seconds <= 0 {
+						view.Points = append(view.Points, MetricPoint{At: point.At})
+					} else {
+						value := float64(point.Value-previous) / seconds
+						view.Points = append(view.Points, MetricPoint{At: point.At, Value: &value})
+					}
+				}
+			} else if visible {
+				value := float64(point.Value)
+				view.Points = append(view.Points, MetricPoint{At: point.At, Value: &value})
+			}
+			previous = point.Value
+			previousAt = point.At
+			havePrevious = true
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
+func metricKind(kind string) MetricKind {
+	if kind == string(MetricCounter) {
+		return MetricCounter
+	}
+	return MetricGauge
 }
 
 // PrometheusProxy returns an HTTP handler for Envoy's raw Prometheus metrics.
@@ -303,8 +428,30 @@ func (s *Service) PrometheusProxy() http.Handler {
 func (s *Service) Start(ctx context.Context, config PollConfig) func() {
 	config = config.withDefaults()
 	runCtx, cancel := context.WithCancel(ctx)
-	go s.pollLoop(runCtx, config)
-	return cancel
+	pollDone := make(chan struct{})
+	go func() {
+		defer close(pollDone)
+		s.pollLoop(runCtx, config)
+	}()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			cancel()
+			s.mu.Lock()
+			confirmCancel := s.confirmCancel
+			confirmDone := s.confirmDone
+			s.confirmCancel = nil
+			s.confirmDone = nil
+			s.mu.Unlock()
+			if confirmCancel != nil {
+				confirmCancel()
+			}
+			<-pollDone
+			if confirmDone != nil {
+				<-confirmDone
+			}
+		})
+	}
 }
 
 // ExpectVersion registers a version to confirm through config_dump polling.
@@ -320,9 +467,45 @@ func (s *Service) ExpectVersion(version string, timeout time.Duration) {
 	}
 	s.current.Version = VersionStatus{Expected: version, Status: "IDLE"}
 	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
 	s.confirmCancel = cancel
+	s.confirmDone = done
 	s.mu.Unlock()
-	go s.confirmLoop(ctx)
+	go func() {
+		defer close(done)
+		s.confirmLoop(ctx)
+	}()
+}
+
+// ConfirmVersion records an authoritative data-plane confirmation, such as a
+// complete xDS ACK set, without requiring config_dump resource versions to
+// change when Envoy determines that the resource bodies are unchanged.
+func (s *Service) ConfirmVersion(version string) {
+	s.mu.Lock()
+	if version == "" || s.expected != version {
+		s.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	elapsed := now.Sub(s.expectAt)
+	s.current.Version = VersionStatus{
+		Expected: version, Observed: version, Status: "CONFIRMED", At: now, Elapsed: elapsed,
+	}
+	event := VersionConfirmEvent{
+		Expected: version, Observed: version, Status: "CONFIRMED", Elapsed: elapsed, At: now,
+	}
+	for _, ch := range s.confirmCh {
+		select {
+		case ch <- event:
+		default:
+		}
+	}
+	s.expected = ""
+	if s.confirmCancel != nil {
+		s.confirmCancel()
+		s.confirmCancel = nil
+	}
+	s.mu.Unlock()
 }
 
 // SubscribeConfirm subscribes to confirmation and timeout events.
@@ -483,7 +666,7 @@ func (s *Service) collectStats(ctx context.Context) {
 	}
 	now := time.Now()
 	for _, sample := range parseStats(body) {
-		_ = s.series.Add(sample.Key, sample.Value, now)
+		_ = s.series.AddMetric(sample.Key, sample.Value, now, string(sample.Kind))
 	}
 }
 
@@ -585,9 +768,13 @@ func configDumpVersions(body []byte) (string, []ResourceVersion) {
 				typeName = raw
 			}
 			for k, value := range x {
-				if k == "version_info" {
+				if k == "version_info" || k == "esgw.config_version" {
 					if version, ok := value.(string); ok {
-						resources = append(resources, ResourceVersion{Type: typeName, Version: version})
+						resourceType := typeName
+						if k == "esgw.config_version" {
+							resourceType = "static-bootstrap"
+						}
+						resources = append(resources, ResourceVersion{Type: resourceType, Version: version})
 					}
 				}
 				walk(value, typeName+"/"+k)
@@ -795,27 +982,74 @@ func parseUptime(value string) time.Duration {
 type statSample struct {
 	Key   SeriesKey
 	Value int64
+	Kind  MetricKind
+}
+
+type metricDefinition struct {
+	envoy     string
+	canonical string
+	kind      MetricKind
+	dims      map[string]bool
+	histogram bool
+}
+
+var metricDefinitions = []metricDefinition{
+	{envoy: "upstream_rq_total", canonical: "requests_total", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_rq_2xx", canonical: "responses_2xx", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_rq_3xx", canonical: "responses_3xx", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_rq_4xx", canonical: "responses_4xx", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_rq_5xx", canonical: "responses_5xx", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_rq_retry", canonical: "retries_total", kind: MetricCounter, dims: dimensions("route", "cluster")},
+	{envoy: "upstream_cx_connect_fail", canonical: "connect_failures_total", kind: MetricCounter, dims: dimensions("cluster")},
+	{envoy: "upstream_cx_active", canonical: "connections_active", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "membership_total", canonical: "members_total", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "membership_healthy", canonical: "members_healthy", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "membership_degraded", canonical: "members_degraded", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "circuit_breakers.default.remaining_rq", canonical: "circuit_remaining_requests", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "circuit_breakers.default.remaining_cx", canonical: "circuit_remaining_connections", kind: MetricGauge, dims: dimensions("cluster")},
+	{envoy: "downstream_rq_total", canonical: "requests_total", kind: MetricCounter, dims: dimensions("listener")},
+	{envoy: "downstream_rq_2xx", canonical: "responses_2xx", kind: MetricCounter, dims: dimensions("listener")},
+	{envoy: "downstream_rq_3xx", canonical: "responses_3xx", kind: MetricCounter, dims: dimensions("listener")},
+	{envoy: "downstream_rq_4xx", canonical: "responses_4xx", kind: MetricCounter, dims: dimensions("listener")},
+	{envoy: "downstream_rq_5xx", canonical: "responses_5xx", kind: MetricCounter, dims: dimensions("listener")},
+	{envoy: "downstream_cx_active", canonical: "connections_active", kind: MetricGauge, dims: dimensions("listener")},
+	{envoy: "upstream_rq_time", canonical: "latency_ms", kind: MetricGauge, dims: dimensions("route", "cluster"), histogram: true},
+	{envoy: "downstream_rq_time", canonical: "latency_ms", kind: MetricGauge, dims: dimensions("listener"), histogram: true},
+}
+
+func dimensions(values ...string) map[string]bool {
+	out := make(map[string]bool, len(values))
+	for _, value := range values {
+		out[value] = true
+	}
+	return out
 }
 
 func parseStats(body []byte) []statSample {
 	var doc struct {
 		Stats []struct {
-			Name  string          `json:"name"`
-			Value json.RawMessage `json:"value"`
+			Name       string          `json:"name"`
+			Value      json.RawMessage `json:"value"`
+			Histograms *struct {
+				SupportedQuantiles []float64 `json:"supported_quantiles"`
+				ComputedQuantiles  []struct {
+					Name   string `json:"name"`
+					Values []struct {
+						Interval json.RawMessage `json:"interval"`
+					} `json:"values"`
+				} `json:"computed_quantiles"`
+			} `json:"histograms"`
 		} `json:"stats"`
-		Histograms []struct {
-			Name               string `json:"name"`
-			SupportedQuantiles []struct {
-				Quantile float64 `json:"quantile"`
-				Value    int64   `json:"value"`
-			} `json:"supported_quantiles"`
-		} `json:"histograms"`
 	}
 	if json.Unmarshal(body, &doc) != nil {
 		return nil
 	}
 	out := make([]statSample, 0, len(doc.Stats))
 	for _, item := range doc.Stats {
+		if item.Histograms != nil {
+			out = append(out, parseHistogramSamples(item.Histograms.SupportedQuantiles, item.Histograms.ComputedQuantiles)...)
+			continue
+		}
 		var value int64
 		if json.Unmarshal(item.Value, &value) != nil {
 			var text string
@@ -826,34 +1060,103 @@ func parseStats(body []byte) []statSample {
 				continue
 			}
 		}
-		dim, name, metric := statIdentity(item.Name)
-		out = append(out, statSample{Key: SeriesKey{Dim: dim, Name: name, Metric: metric}, Value: value})
+		key, kind, ok := statIdentity(item.Name, false)
+		if ok {
+			out = append(out, statSample{Key: key, Value: value, Kind: kind})
+		}
 	}
-	for _, histogram := range doc.Histograms {
-		dim, name, metric := statIdentity(histogram.Name)
-		for _, quantile := range histogram.SupportedQuantiles {
-			suffix := fmt.Sprintf("p%d", int(quantile.Quantile*100))
+	return out
+}
+
+func parseHistogramSamples(quantiles []float64, histograms []struct {
+	Name   string `json:"name"`
+	Values []struct {
+		Interval json.RawMessage `json:"interval"`
+	} `json:"values"`
+},
+) []statSample {
+	var out []statSample
+	for _, histogram := range histograms {
+		key, kind, ok := statIdentity(histogram.Name, true)
+		if !ok {
+			continue
+		}
+		for index, quantile := range quantiles {
+			percentile := int(quantile + 0.5)
+			if percentile != 50 && percentile != 90 && percentile != 99 {
+				continue
+			}
+			if index >= len(histogram.Values) {
+				continue
+			}
+			value, ok := parseHistogramValue(histogram.Values[index].Interval)
+			if !ok {
+				continue
+			}
+			suffix := fmt.Sprintf("p%d", percentile)
 			out = append(out, statSample{
-				Key:   SeriesKey{Dim: dim, Name: name, Metric: metric + "." + suffix},
-				Value: quantile.Value,
+				Key:   SeriesKey{Dim: key.Dim, Name: key.Name, Metric: key.Metric + "." + suffix},
+				Value: value,
+				Kind:  kind,
 			})
 		}
 	}
 	return out
 }
 
-func statIdentity(name string) (string, string, string) {
-	parts := strings.Split(name, ".")
-	if len(parts) >= 3 && parts[0] == "cluster" {
-		return "upstream", parts[1], strings.Join(parts[2:], ".")
+func parseHistogramValue(raw json.RawMessage) (int64, bool) {
+	var value float64
+	if len(raw) == 0 || string(raw) == "null" || json.Unmarshal(raw, &value) != nil || math.IsNaN(value) || math.IsInf(value, 0) {
+		return 0, false
 	}
-	if len(parts) >= 3 && parts[0] == "http" {
-		return "listener", parts[1], strings.Join(parts[2:], ".")
+	return int64(math.Round(value)), true
+}
+
+func statIdentity(name string, histogram bool) (SeriesKey, MetricKind, bool) {
+	definition, prefix, ok := matchMetricDefinition(name, histogram)
+	if !ok {
+		return SeriesKey{}, "", false
 	}
-	if len(parts) >= 3 && parts[0] == "listener" {
-		return "listener", parts[1], strings.Join(parts[2:], ".")
+	dimension, resource := statResource(prefix)
+	if !definition.dims[dimension] || resource == "" {
+		return SeriesKey{}, "", false
 	}
-	return "global", "", name
+	return SeriesKey{Dim: dimension, Name: resource, Metric: definition.canonical}, definition.kind, true
+}
+
+func matchMetricDefinition(name string, histogram bool) (metricDefinition, string, bool) {
+	for _, definition := range metricDefinitions {
+		if definition.histogram != histogram {
+			continue
+		}
+		suffix := "." + definition.envoy
+		if strings.HasSuffix(name, suffix) {
+			return definition, strings.TrimSuffix(name, suffix), true
+		}
+	}
+	return metricDefinition{}, "", false
+}
+
+func statResource(prefix string) (string, string) {
+	if strings.HasPrefix(prefix, "cluster.") {
+		return "cluster", strings.TrimPrefix(prefix, "cluster.")
+	}
+	if marker := strings.Index(prefix, "vhost."); marker >= 0 {
+		remainder := prefix[marker+len("vhost."):]
+		if routeMarker := strings.LastIndex(remainder, ".route."); routeMarker >= 0 {
+			routePrefix := remainder[routeMarker+len(".route."):]
+			if strings.HasPrefix(routePrefix, "rt/") {
+				return "route", routePrefix
+			}
+		}
+	}
+	if strings.HasPrefix(prefix, "http.") {
+		return "listener", strings.TrimPrefix(prefix, "http.")
+	}
+	if strings.HasPrefix(prefix, "listener.") {
+		return "listener", strings.TrimPrefix(prefix, "listener.")
+	}
+	return "", ""
 }
 
 func parseCerts(body []byte) []CertState {

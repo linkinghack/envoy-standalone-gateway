@@ -70,7 +70,10 @@ func (ctx *buildContext) buildRule(l *protocol.Listener, r *protocol.Route, idx 
 	var errs []CompileError
 	rule := &r.Spec.Rules[idx]
 	rulePath := fmt.Sprintf("spec.rules[%d]", idx)
-	route := &routev3.Route{Match: buildRouteMatch(&rule.Match)}
+	route := &routev3.Route{
+		Match:      buildRouteMatch(&rule.Match),
+		StatPrefix: routeStatPrefix(r.Metadata.Name, *rule, idx),
+	}
 
 	switch {
 	case len(rule.Backends) > 0:

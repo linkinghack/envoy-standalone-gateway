@@ -100,5 +100,5 @@ func (p *Publisher) RollbackPublish(ctx context.Context, seq int64, author, mess
 	if err != nil {
 		return PublishResult{}, err
 	}
-	return p.publishWithBaseLocked(ctx, author, message, hash, seq)
+	return p.publishWithBaseLocked(ctx, author, message, hash, seq, -1)
 }

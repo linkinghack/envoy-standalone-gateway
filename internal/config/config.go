@@ -10,6 +10,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,11 @@ const (
 	// ModeXDS 为默认下发模式；ModeStatic 由 S7 runtime deliverer 实现。
 	ModeXDS    = "xds"
 	ModeStatic = "static"
+
+	DiscoAuto              = "auto"
+	DiscoOn                = "on"
+	DiscoOff               = "off"
+	MaxDiscoveryNamespaces = 32
 )
 
 // DefaultAckTimeout 是 ACK 观察窗口默认值（下发层 §2.5；S2 仅作保留字段，SD7）。
@@ -57,6 +63,7 @@ type Config struct {
 	Proc    ProcConfig    `json:"proc"`
 	API     APIConfig     `json:"api"`
 	State   StateConfig   `json:"state"`
+	Disco   DiscoConfig   `json:"disco"`
 }
 
 // APIConfig controls the same-origin management HTTP server.
@@ -72,6 +79,14 @@ type StateConfig struct {
 	ClustersInterval protocol.Duration `json:"clustersInterval"`
 	ConfigInterval   protocol.Duration `json:"configInterval"`
 	CertsInterval    protocol.Duration `json:"certsInterval"`
+}
+
+// DiscoConfig controls optional in-cluster Kubernetes environment discovery.
+type DiscoConfig struct {
+	Enabled          string            `json:"enabled"`
+	Namespaces       []string          `json:"namespaces"`
+	ResyncInterval   protocol.Duration `json:"resyncInterval"`
+	CacheSyncTimeout protocol.Duration `json:"cacheSyncTimeout"`
 }
 
 // DeliverConfig 对应 deliver.*（下发层 §1.3）。
@@ -244,6 +259,16 @@ func (c *Config) applyDefaults() {
 	if c.State.CertsInterval.Duration == 0 {
 		c.State.CertsInterval = protocol.Duration{Duration: 5 * time.Minute}
 	}
+	if c.Disco.Enabled == "" {
+		c.Disco.Enabled = DiscoAuto
+	}
+	if c.Disco.ResyncInterval.Duration == 0 {
+		c.Disco.ResyncInterval = protocol.Duration{Duration: 10 * time.Minute}
+	}
+	if c.Disco.CacheSyncTimeout.Duration == 0 {
+		c.Disco.CacheSyncTimeout = protocol.Duration{Duration: 30 * time.Second}
+	}
+	c.Disco.Namespaces = normalizeStrings(c.Disco.Namespaces)
 }
 
 // validate 结构层校验（dev_design 260720-1 §3.1 校验规则 1~4）。
@@ -308,7 +333,53 @@ func (c *Config) validate() error {
 			return fmt.Errorf("state.%s must be a positive duration", name)
 		}
 	}
+	switch c.Disco.Enabled {
+	case DiscoAuto, DiscoOn, DiscoOff:
+	default:
+		return fmt.Errorf("disco.enabled %q invalid (want auto | on | off)", c.Disco.Enabled)
+	}
+	if len(c.Disco.Namespaces) > MaxDiscoveryNamespaces {
+		return fmt.Errorf("disco.namespaces must contain at most %d entries", MaxDiscoveryNamespaces)
+	}
+	for _, namespace := range c.Disco.Namespaces {
+		if !validDNSLabel(namespace) {
+			return fmt.Errorf("disco.namespaces contains invalid Kubernetes namespace %q", namespace)
+		}
+	}
+	if c.Disco.ResyncInterval.Duration <= 0 {
+		return errors.New("disco.resyncInterval must be a positive duration")
+	}
+	if c.Disco.CacheSyncTimeout.Duration <= 0 {
+		return errors.New("disco.cacheSyncTimeout must be a positive duration")
+	}
 	return nil
+}
+
+func normalizeStrings(values []string) []string {
+	if len(values) == 0 {
+		return nil
+	}
+	normalized := append([]string(nil), values...)
+	sort.Strings(normalized)
+	result := normalized[:0]
+	for _, value := range normalized {
+		if len(result) == 0 || value != result[len(result)-1] {
+			result = append(result, value)
+		}
+	}
+	return result
+}
+
+func validDNSLabel(value string) bool {
+	if len(value) == 0 || len(value) > 63 || value[0] == '-' || value[len(value)-1] == '-' {
+		return false
+	}
+	for _, char := range value {
+		if (char < 'a' || char > 'z') && (char < '0' || char > '9') && char != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func validateAPIListen(listen string) error {

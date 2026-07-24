@@ -28,15 +28,28 @@ var allowedPaths = map[string]bool{
 	"/certs":                   true,
 }
 
+const maxAdminResponseBytes int64 = 16 << 20
+
+var ErrAdminResponseTooLarge = errors.New("Envoy admin response exceeds 16 MiB limit")
+
 // HTTPClient connects to an Envoy admin UDS or TCP endpoint and permits only
 // the read-only paths defined by the M-STATE design.
 type HTTPClient struct {
 	Address string
 	Client  *http.Client
+	Metrics AdminMetrics
+}
+
+// AdminMetrics records fixed Envoy admin endpoint names and a closed result.
+type AdminMetrics interface {
+	ObserveAdminRequest(endpoint, result string, duration time.Duration)
 }
 
 // Get performs a read-only admin GET request.
 func (c *HTTPClient) Get(ctx context.Context, path string) ([]byte, error) {
+	started := time.Now()
+	result := "error"
+	defer func() { c.observe(path, result, time.Since(started)) }()
 	if !allowedPaths[path] {
 		return nil, fmt.Errorf("admin path %q is not allowed", path)
 	}
@@ -49,18 +62,25 @@ func (c *HTTPClient) Get(ctx context.Context, path string) ([]byte, error) {
 		return nil, fmt.Errorf("admin GET %s: %w", path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxAdminResponseBytes+1))
 	if err != nil {
 		return nil, err
+	}
+	if int64(len(body)) > maxAdminResponseBytes {
+		return nil, ErrAdminResponseTooLarge
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, fmt.Errorf("admin GET %s: status %d: %s", path, resp.StatusCode, strings.TrimSpace(string(body)))
 	}
+	result = "success"
 	return body, nil
 }
 
 // Prometheus streams Envoy's Prometheus exposition endpoint to w.
 func (c *HTTPClient) Prometheus(ctx context.Context, w io.Writer) error {
+	started := time.Now()
+	result := "error"
+	defer func() { c.observe("/stats/prometheus", result, time.Since(started)) }()
 	req, err := c.newRequest(ctx, "/stats/prometheus")
 	if err != nil {
 		return err
@@ -73,8 +93,36 @@ func (c *HTTPClient) Prometheus(ctx context.Context, w io.Writer) error {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("admin prometheus: status %d", resp.StatusCode)
 	}
-	_, err = io.Copy(w, resp.Body)
+	written, err := io.CopyN(w, resp.Body, maxAdminResponseBytes)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	} else if err == nil && written == maxAdminResponseBytes {
+		var extra [1]byte
+		count, readErr := io.ReadFull(resp.Body, extra[:])
+		if count != 0 {
+			err = ErrAdminResponseTooLarge
+		} else if readErr != nil && !errors.Is(readErr, io.EOF) {
+			err = readErr
+		}
+	}
+	if err == nil {
+		result = "success"
+	}
 	return err
+}
+
+func (c *HTTPClient) observe(path, result string, duration time.Duration) {
+	if c == nil || c.Metrics == nil {
+		return
+	}
+	endpoint := map[string]string{
+		"/ready": "ready", "/server_info": "server_info", "/config_dump?include_eds": "config_dump",
+		"/clusters?format=json": "clusters", "/stats?format=json": "stats", "/stats/prometheus": "stats_prometheus", "/certs": "certs",
+	}[path]
+	if endpoint == "" {
+		endpoint = "unknown"
+	}
+	c.Metrics.ObserveAdminRequest(endpoint, result, duration)
 }
 
 func (c *HTTPClient) newRequest(ctx context.Context, path string) (*http.Request, error) {

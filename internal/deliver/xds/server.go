@@ -12,6 +12,7 @@ import (
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	cache "github.com/envoyproxy/go-control-plane/pkg/cache/v3"
 	gcplog "github.com/envoyproxy/go-control-plane/pkg/log"
+	resource "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	serverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
 	"google.golang.org/grpc"
 
@@ -45,7 +46,9 @@ type Server struct {
 	// acked 按 type_url 跟踪最近一次 ACK 的 version_info（§2.5 按
 	// (node, type_url) 跟踪；v1 单节点假设下 key 只含 type_url）——
 	// 仅在 ACK 版本前进时记日志，避免常态重连刷屏。
-	acked map[string]string
+	acked    map[string]string
+	required map[string]bool
+	current  map[string]bool
 }
 
 // NewServer 构造 xds Server：SnapshotCache 以 ads=true、node 哈希取
@@ -55,12 +58,14 @@ func NewServer(nodeID string, log *slog.Logger) *Server {
 		log = slog.Default()
 	}
 	return &Server{
-		nodeID: nodeID,
-		log:    log,
-		cache:  cache.NewSnapshotCache(true, cache.IDHash{}, gcpLogger{log}),
-		status: deliver.Status{Phase: deliver.PhaseIdle},
-		subs:   make(map[int]chan deliver.Event),
-		acked:  make(map[string]string),
+		nodeID:   nodeID,
+		log:      log,
+		cache:    cache.NewSnapshotCache(true, cache.IDHash{}, gcpLogger{log}),
+		status:   deliver.Status{Phase: deliver.PhaseIdle},
+		subs:     make(map[int]chan deliver.Event),
+		acked:    make(map[string]string),
+		required: make(map[string]bool),
+		current:  make(map[string]bool),
 	}
 }
 
@@ -97,6 +102,10 @@ func (s *Server) Apply(ctx context.Context, i *ir.IR) error {
 		Phase:     deliver.PhaseAwaitingConfirm,
 		UpdatedAt: time.Now(),
 	}
+	nextTypes := requiredTypeURLs(i)
+	s.acked = make(map[string]string)
+	s.required = unionTypeURLs(s.current, nextTypes)
+	s.current = nextTypes
 	s.log.Info("xds: snapshot applied",
 		"version", i.Version, "nodeID", s.nodeID,
 		"listeners", len(i.Listeners), "clusters", len(i.Clusters),
@@ -243,6 +252,13 @@ func (s *Server) onStreamRequest(_ int64, req *discoveryv3.DiscoveryRequest) err
 		if acked {
 			s.acked[typeURL] = vi
 		}
+		confirmed := acked && s.status.Phase == deliver.PhaseAwaitingConfirm && s.allRequiredACKedLocked(vi)
+		if confirmed {
+			s.status.Phase = deliver.PhaseConfirmed
+			s.status.Detail = ""
+			s.status.UpdatedAt = time.Now()
+			s.broadcastLocked(deliver.Event{Kind: deliver.EventConfirmed, Version: vi, At: s.status.UpdatedAt})
+		}
 		s.mu.Unlock()
 		if advanced {
 			s.log.Debug("xds: ACK received",
@@ -251,6 +267,49 @@ func (s *Server) onStreamRequest(_ int64, req *discoveryv3.DiscoveryRequest) err
 		}
 	}
 	return nil
+}
+
+func requiredTypeURLs(input *ir.IR) map[string]bool {
+	required := make(map[string]bool, 5)
+	if len(input.Listeners) > 0 {
+		required[resource.ListenerType] = true
+	}
+	if len(input.Routes) > 0 {
+		required[resource.RouteType] = true
+	}
+	if len(input.Clusters) > 0 {
+		required[resource.ClusterType] = true
+	}
+	if len(input.Endpoints) > 0 {
+		required[resource.EndpointType] = true
+	}
+	if len(input.Secrets) > 0 {
+		required[resource.SecretType] = true
+	}
+	return required
+}
+
+func unionTypeURLs(left, right map[string]bool) map[string]bool {
+	union := make(map[string]bool, len(left)+len(right))
+	for typeURL := range left {
+		union[typeURL] = true
+	}
+	for typeURL := range right {
+		union[typeURL] = true
+	}
+	return union
+}
+
+func (s *Server) allRequiredACKedLocked(version string) bool {
+	if len(s.required) == 0 {
+		return false
+	}
+	for typeURL := range s.required {
+		if s.acked[typeURL] != version {
+			return false
+		}
+	}
+	return true
 }
 
 // gcpLogger 把 go-control-plane 的 pkg/log.Logger 接口桥接到 log/slog

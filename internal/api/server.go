@@ -40,16 +40,23 @@ type AuthService interface {
 // OperationHandler handles one operation after security middleware succeeds.
 type OperationHandler func(http.ResponseWriter, *http.Request)
 
+// HTTPMetrics records requests using only OpenAPI operation IDs and closed
+// method/status label sets supplied by the metrics implementation.
+type HTTPMetrics interface {
+	ObserveHTTPRequest(operation, method string, status int, duration time.Duration)
+}
+
 // Config contains HTTP adapters; domain services remain independent of HTTP.
 type Config struct {
-	Auth       AuthService
-	Handlers   map[string]OperationHandler
-	Assets     fs.FS
-	Ready      func() bool
-	Metrics    http.Handler
-	Logger     *slog.Logger
-	Now        func() time.Time
-	CookiePath string
+	Auth        AuthService
+	Handlers    map[string]OperationHandler
+	Assets      fs.FS
+	Ready       func() bool
+	Metrics     http.Handler
+	HTTPMetrics HTTPMetrics
+	Logger      *slog.Logger
+	Now         func() time.Time
+	CookiePath  string
 }
 
 // Server is the management HTTP handler.
@@ -100,11 +107,56 @@ func NewServer(config Config) (*Server, error) {
 			server.unimplemented = append(server.unimplemented, operation.ID)
 			handler = server.notImplemented(operation.ID)
 		}
-		mux.Handle(operation.Method+" "+operation.Path, server.secureOperation(operation, handler))
+		operationHandler := server.secureOperation(operation, handler)
+		if config.HTTPMetrics != nil {
+			operationHandler = server.observeOperation(operation, operationHandler)
+		}
+		mux.Handle(operation.Method+" "+operation.Path, operationHandler)
 	}
 	mux.Handle("/", server.fallback())
 	server.handler = server.baseMiddleware(mux)
 	return server, nil
+}
+
+type operationResponseWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *operationResponseWriter) WriteHeader(status int) {
+	if w.status != 0 {
+		return
+	}
+	w.status = status
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *operationResponseWriter) Write(content []byte) (int, error) {
+	if w.status == 0 {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(content)
+}
+
+func (w *operationResponseWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (s *Server) observeOperation(operation contract.Operation, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		started := time.Now()
+		observed := &operationResponseWriter{ResponseWriter: w}
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				s.config.HTTPMetrics.ObserveHTTPRequest(operation.ID, r.Method, http.StatusInternalServerError, time.Since(started))
+				panic(recovered)
+			}
+			status := observed.status
+			if status == 0 {
+				status = http.StatusOK
+			}
+			s.config.HTTPMetrics.ObserveHTTPRequest(operation.ID, r.Method, status, time.Since(started))
+		}()
+		next.ServeHTTP(observed, r)
+	})
 }
 
 // ServeHTTP serves management API and SPA requests.

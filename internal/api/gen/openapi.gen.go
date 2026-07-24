@@ -82,6 +82,57 @@ func (e DiagnosticSeverity) Valid() bool {
 	}
 }
 
+// Defines values for DiscoveryEnvironmentReasonCode.
+const (
+	APIUNAVAILABLE        DiscoveryEnvironmentReasonCode = "API_UNAVAILABLE"
+	CACHECAPACITYEXCEEDED DiscoveryEnvironmentReasonCode = "CACHE_CAPACITY_EXCEEDED"
+	CACHENOTREADY         DiscoveryEnvironmentReasonCode = "CACHE_NOT_READY"
+	EXPLICITLYOFF         DiscoveryEnvironmentReasonCode = "EXPLICITLY_OFF"
+	NOTINCLUSTER          DiscoveryEnvironmentReasonCode = "NOT_IN_CLUSTER"
+	PERMISSIONDENIED      DiscoveryEnvironmentReasonCode = "PERMISSION_DENIED"
+)
+
+// Valid indicates whether the value is a known member of the DiscoveryEnvironmentReasonCode enum.
+func (e DiscoveryEnvironmentReasonCode) Valid() bool {
+	switch e {
+	case APIUNAVAILABLE:
+		return true
+	case CACHECAPACITYEXCEEDED:
+		return true
+	case CACHENOTREADY:
+		return true
+	case EXPLICITLYOFF:
+		return true
+	case NOTINCLUSTER:
+		return true
+	case PERMISSIONDENIED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiscoveryEnvironmentState.
+const (
+	Active   DiscoveryEnvironmentState = "active"
+	Degraded DiscoveryEnvironmentState = "degraded"
+	Disabled DiscoveryEnvironmentState = "disabled"
+)
+
+// Valid indicates whether the value is a known member of the DiscoveryEnvironmentState enum.
+func (e DiscoveryEnvironmentState) Valid() bool {
+	switch e {
+	case Active:
+		return true
+	case Degraded:
+		return true
+	case Disabled:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DraftSourceType.
 const (
 	DraftSourceTypeNative   DraftSourceType = "native"
@@ -102,16 +153,20 @@ func (e DraftSourceType) Valid() bool {
 
 // Defines values for ErrorErrorCode.
 const (
-	BADGATEWAY       ErrorErrorCode = "BAD_GATEWAY"
-	CONFLICT         ErrorErrorCode = "CONFLICT"
-	FORBIDDEN        ErrorErrorCode = "FORBIDDEN"
-	INTERNAL         ErrorErrorCode = "INTERNAL"
-	INVALIDARGUMENT  ErrorErrorCode = "INVALID_ARGUMENT"
-	NOCHANGES        ErrorErrorCode = "NO_CHANGES"
-	NOTFOUND         ErrorErrorCode = "NOT_FOUND"
-	RATELIMITED      ErrorErrorCode = "RATE_LIMITED"
-	UNAUTHENTICATED  ErrorErrorCode = "UNAUTHENTICATED"
-	VALIDATIONFAILED ErrorErrorCode = "VALIDATION_FAILED"
+	BADGATEWAY                ErrorErrorCode = "BAD_GATEWAY"
+	CONFLICT                  ErrorErrorCode = "CONFLICT"
+	DISCOVERYCAPACITYEXCEEDED ErrorErrorCode = "DISCOVERY_CAPACITY_EXCEEDED"
+	DISCOVERYDEGRADED         ErrorErrorCode = "DISCOVERY_DEGRADED"
+	DISCOVERYDISABLED         ErrorErrorCode = "DISCOVERY_DISABLED"
+	FORBIDDEN                 ErrorErrorCode = "FORBIDDEN"
+	INTERNAL                  ErrorErrorCode = "INTERNAL"
+	INVALIDARGUMENT           ErrorErrorCode = "INVALID_ARGUMENT"
+	NOCHANGES                 ErrorErrorCode = "NO_CHANGES"
+	NOTFOUND                  ErrorErrorCode = "NOT_FOUND"
+	RATELIMITED               ErrorErrorCode = "RATE_LIMITED"
+	UNAUTHENTICATED           ErrorErrorCode = "UNAUTHENTICATED"
+	UNAVAILABLE               ErrorErrorCode = "UNAVAILABLE"
+	VALIDATIONFAILED          ErrorErrorCode = "VALIDATION_FAILED"
 )
 
 // Valid indicates whether the value is a known member of the ErrorErrorCode enum.
@@ -120,6 +175,12 @@ func (e ErrorErrorCode) Valid() bool {
 	case BADGATEWAY:
 		return true
 	case CONFLICT:
+		return true
+	case DISCOVERYCAPACITYEXCEEDED:
+		return true
+	case DISCOVERYDEGRADED:
+		return true
+	case DISCOVERYDISABLED:
 		return true
 	case FORBIDDEN:
 		return true
@@ -135,7 +196,90 @@ func (e ErrorErrorCode) Valid() bool {
 		return true
 	case UNAUTHENTICATED:
 		return true
+	case UNAVAILABLE:
+		return true
 	case VALIDATIONFAILED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for FileDiffStatus.
+const (
+	FileDiffStatusAdded     FileDiffStatus = "added"
+	FileDiffStatusChanged   FileDiffStatus = "changed"
+	FileDiffStatusRemoved   FileDiffStatus = "removed"
+	FileDiffStatusUnchanged FileDiffStatus = "unchanged"
+)
+
+// Valid indicates whether the value is a known member of the FileDiffStatus enum.
+func (e FileDiffStatus) Valid() bool {
+	switch e {
+	case FileDiffStatusAdded:
+		return true
+	case FileDiffStatusChanged:
+		return true
+	case FileDiffStatusRemoved:
+		return true
+	case FileDiffStatusUnchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for KubernetesServicePortProtocol.
+const (
+	SCTP KubernetesServicePortProtocol = "SCTP"
+	TCP  KubernetesServicePortProtocol = "TCP"
+	UDP  KubernetesServicePortProtocol = "UDP"
+)
+
+// Valid indicates whether the value is a known member of the KubernetesServicePortProtocol enum.
+func (e KubernetesServicePortProtocol) Valid() bool {
+	switch e {
+	case SCTP:
+		return true
+	case TCP:
+		return true
+	case UDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PreviewRequestMode.
+const (
+	PreviewRequestModeStatic PreviewRequestMode = "static"
+	PreviewRequestModeXds    PreviewRequestMode = "xds"
+)
+
+// Valid indicates whether the value is a known member of the PreviewRequestMode enum.
+func (e PreviewRequestMode) Valid() bool {
+	switch e {
+	case PreviewRequestModeStatic:
+		return true
+	case PreviewRequestModeXds:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PreviewResultMode.
+const (
+	PreviewResultModeStatic PreviewResultMode = "static"
+	PreviewResultModeXds    PreviewResultMode = "xds"
+)
+
+// Valid indicates whether the value is a known member of the PreviewResultMode enum.
+func (e PreviewResultMode) Valid() bool {
+	switch e {
+	case PreviewResultModeStatic:
+		return true
+	case PreviewResultModeXds:
 		return true
 	default:
 		return false
@@ -160,6 +304,42 @@ func (e PublishResultDeliveryMode) Valid() bool {
 	}
 }
 
+// Defines values for PublishRunState.
+const (
+	CONFIRMING     PublishRunState = "CONFIRMING"
+	EFFECTIVE      PublishRunState = "EFFECTIVE"
+	PUBLISHFAILED  PublishRunState = "PUBLISH_FAILED"
+	PUBLISHING     PublishRunState = "PUBLISHING"
+	TIMEOUT        PublishRunState = "TIMEOUT"
+	VALIDATED      PublishRunState = "VALIDATED"
+	VALIDATEFAILED PublishRunState = "VALIDATE_FAILED"
+	VALIDATING     PublishRunState = "VALIDATING"
+)
+
+// Valid indicates whether the value is a known member of the PublishRunState enum.
+func (e PublishRunState) Valid() bool {
+	switch e {
+	case CONFIRMING:
+		return true
+	case EFFECTIVE:
+		return true
+	case PUBLISHFAILED:
+		return true
+	case PUBLISHING:
+		return true
+	case TIMEOUT:
+		return true
+	case VALIDATED:
+		return true
+	case VALIDATEFAILED:
+		return true
+	case VALIDATING:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReplaceDraftRequestSourceType.
 const (
 	ReplaceDraftRequestSourceTypeNative   ReplaceDraftRequestSourceType = "native"
@@ -172,6 +352,96 @@ func (e ReplaceDraftRequestSourceType) Valid() bool {
 	case ReplaceDraftRequestSourceTypeNative:
 		return true
 	case ReplaceDraftRequestSourceTypeProtocol:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ResourceChangeKind.
+const (
+	ResourceChangeKindBootstrap ResourceChangeKind = "bootstrap"
+	ResourceChangeKindCluster   ResourceChangeKind = "cluster"
+	ResourceChangeKindEndpoints ResourceChangeKind = "endpoints"
+	ResourceChangeKindListener  ResourceChangeKind = "listener"
+	ResourceChangeKindRoute     ResourceChangeKind = "route"
+	ResourceChangeKindSecret    ResourceChangeKind = "secret"
+)
+
+// Valid indicates whether the value is a known member of the ResourceChangeKind enum.
+func (e ResourceChangeKind) Valid() bool {
+	switch e {
+	case ResourceChangeKindBootstrap:
+		return true
+	case ResourceChangeKindCluster:
+		return true
+	case ResourceChangeKindEndpoints:
+		return true
+	case ResourceChangeKindListener:
+		return true
+	case ResourceChangeKindRoute:
+		return true
+	case ResourceChangeKindSecret:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ResourceChangeStatus.
+const (
+	ResourceChangeStatusAdded   ResourceChangeStatus = "added"
+	ResourceChangeStatusChanged ResourceChangeStatus = "changed"
+	ResourceChangeStatusRemoved ResourceChangeStatus = "removed"
+)
+
+// Valid indicates whether the value is a known member of the ResourceChangeStatus enum.
+func (e ResourceChangeStatus) Valid() bool {
+	switch e {
+	case ResourceChangeStatusAdded:
+		return true
+	case ResourceChangeStatusChanged:
+		return true
+	case ResourceChangeStatusRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeriesViewKeyDim.
+const (
+	SeriesViewKeyDimCluster  SeriesViewKeyDim = "cluster"
+	SeriesViewKeyDimListener SeriesViewKeyDim = "listener"
+	SeriesViewKeyDimRoute    SeriesViewKeyDim = "route"
+)
+
+// Valid indicates whether the value is a known member of the SeriesViewKeyDim enum.
+func (e SeriesViewKeyDim) Valid() bool {
+	switch e {
+	case SeriesViewKeyDimCluster:
+		return true
+	case SeriesViewKeyDimListener:
+		return true
+	case SeriesViewKeyDimRoute:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SeriesViewKind.
+const (
+	Counter SeriesViewKind = "counter"
+	Gauge   SeriesViewKind = "gauge"
+)
+
+// Valid indicates whether the value is a known member of the SeriesViewKind enum.
+func (e SeriesViewKind) Valid() bool {
+	switch e {
+	case Counter:
+		return true
+	case Gauge:
 		return true
 	default:
 		return false
@@ -415,6 +685,21 @@ func (e PutConfigObjectParamsXESGWRequest) Valid() bool {
 	}
 }
 
+// Defines values for PreviewConfigParamsXESGWRequest.
+const (
+	PreviewConfigParamsXESGWRequestN1 PreviewConfigParamsXESGWRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the PreviewConfigParamsXESGWRequest enum.
+func (e PreviewConfigParamsXESGWRequest) Valid() bool {
+	switch e {
+	case PreviewConfigParamsXESGWRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PublishConfigParamsXESGWRequest.
 const (
 	PublishConfigParamsXESGWRequestN1 PublishConfigParamsXESGWRequest = "1"
@@ -424,6 +709,21 @@ const (
 func (e PublishConfigParamsXESGWRequest) Valid() bool {
 	switch e {
 	case PublishConfigParamsXESGWRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for RecheckConfigPublishRunParamsXESGWRequest.
+const (
+	RecheckConfigPublishRunParamsXESGWRequestN1 RecheckConfigPublishRunParamsXESGWRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the RecheckConfigPublishRunParamsXESGWRequest enum.
+func (e RecheckConfigPublishRunParamsXESGWRequest) Valid() bool {
+	switch e {
+	case RecheckConfigPublishRunParamsXESGWRequestN1:
 		return true
 	default:
 		return false
@@ -493,6 +793,42 @@ func (e GetConfigVersionCompiledParamsFormat) Valid() bool {
 	case Json:
 		return true
 	case StaticYaml:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetConfigVersionDiffParamsView.
+const (
+	Resources GetConfigVersionDiffParamsView = "resources"
+	Source    GetConfigVersionDiffParamsView = "source"
+)
+
+// Valid indicates whether the value is a known member of the GetConfigVersionDiffParamsView enum.
+func (e GetConfigVersionDiffParamsView) Valid() bool {
+	switch e {
+	case Resources:
+		return true
+	case Source:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetConfigVersionDiffParamsMode.
+const (
+	Static GetConfigVersionDiffParamsMode = "static"
+	Xds    GetConfigVersionDiffParamsMode = "xds"
+)
+
+// Valid indicates whether the value is a known member of the GetConfigVersionDiffParamsMode enum.
+func (e GetConfigVersionDiffParamsMode) Valid() bool {
+	switch e {
+	case Static:
+		return true
+	case Xds:
 		return true
 	default:
 		return false
@@ -642,6 +978,23 @@ type Diagnostic struct {
 // DiagnosticSeverity defines model for Diagnostic.Severity.
 type DiagnosticSeverity string
 
+// DiscoveryEnvironment defines model for DiscoveryEnvironment.
+type DiscoveryEnvironment struct {
+	Kubernetes bool                            `json:"kubernetes"`
+	Message    *string                         `json:"message,omitempty"`
+	Namespaces []string                        `json:"namespaces"`
+	ObservedAt time.Time                       `json:"observedAt"`
+	ReasonCode *DiscoveryEnvironmentReasonCode `json:"reasonCode,omitempty"`
+	Stale      bool                            `json:"stale"`
+	State      DiscoveryEnvironmentState       `json:"state"`
+}
+
+// DiscoveryEnvironmentReasonCode defines model for DiscoveryEnvironment.ReasonCode.
+type DiscoveryEnvironmentReasonCode string
+
+// DiscoveryEnvironmentState defines model for DiscoveryEnvironment.State.
+type DiscoveryEnvironmentState string
+
 // Draft defines model for Draft.
 type Draft struct {
 	Files           []DraftFile     `json:"files"`
@@ -677,6 +1030,71 @@ type Error struct {
 // ErrorErrorCode defines model for Error.Error.Code.
 type ErrorErrorCode string
 
+// FileDiff defines model for FileDiff.
+type FileDiff struct {
+	Patch  *string        `json:"patch,omitempty"`
+	Path   string         `json:"path"`
+	Status FileDiffStatus `json:"status"`
+}
+
+// FileDiffStatus defines model for FileDiff.Status.
+type FileDiffStatus string
+
+// KubernetesEndpoint defines model for KubernetesEndpoint.
+type KubernetesEndpoint struct {
+	Address string `json:"address"`
+	Port    int32  `json:"port"`
+}
+
+// KubernetesEndpointSnapshot defines model for KubernetesEndpointSnapshot.
+type KubernetesEndpointSnapshot struct {
+	Endpoints []KubernetesEndpoint  `json:"endpoints"`
+	Port      KubernetesServicePort `json:"port"`
+}
+
+// KubernetesServiceCandidate defines model for KubernetesServiceCandidate.
+type KubernetesServiceCandidate struct {
+	Name                    string                  `json:"name"`
+	Namespace               string                  `json:"namespace"`
+	Ports                   []KubernetesServicePort `json:"ports"`
+	PortsTruncated          *bool                   `json:"portsTruncated,omitempty"`
+	ReadyEndpoints          int                     `json:"readyEndpoints"`
+	ReadyEndpointsTruncated *bool                   `json:"readyEndpointsTruncated,omitempty"`
+}
+
+// KubernetesServiceDetail defines model for KubernetesServiceDetail.
+type KubernetesServiceDetail struct {
+	EndpointsTruncated *bool                        `json:"endpointsTruncated,omitempty"`
+	Headless           bool                         `json:"headless"`
+	Name               string                       `json:"name"`
+	Namespace          string                       `json:"namespace"`
+	PortsTruncated     *bool                        `json:"portsTruncated,omitempty"`
+	Snapshots          []KubernetesEndpointSnapshot `json:"snapshots"`
+}
+
+// KubernetesServiceList defines model for KubernetesServiceList.
+type KubernetesServiceList struct {
+	Items []KubernetesServiceCandidate `json:"items"`
+	Total int                          `json:"total"`
+}
+
+// KubernetesServicePort defines model for KubernetesServicePort.
+type KubernetesServicePort struct {
+	Name       *string                       `json:"name,omitempty"`
+	Port       int32                         `json:"port"`
+	Protocol   KubernetesServicePortProtocol `json:"protocol"`
+	TargetPort *string                       `json:"targetPort,omitempty"`
+}
+
+// KubernetesServicePortProtocol defines model for KubernetesServicePort.Protocol.
+type KubernetesServicePortProtocol string
+
+// MetricPoint defines model for MetricPoint.
+type MetricPoint struct {
+	At    time.Time `json:"at"`
+	Value *float64  `json:"value"`
+}
+
 // ObjectList defines model for ObjectList.
 type ObjectList struct {
 	Items           []ConfigObject `json:"items"`
@@ -684,17 +1102,63 @@ type ObjectList struct {
 	Total           int            `json:"total"`
 }
 
+// PreviewRequest defines model for PreviewRequest.
+type PreviewRequest struct {
+	EnvoyValidate           *bool               `json:"envoyValidate,omitempty"`
+	ExpectedResourceVersion string              `json:"expectedResourceVersion"`
+	Mode                    *PreviewRequestMode `json:"mode,omitempty"`
+}
+
+// PreviewRequestMode defines model for PreviewRequest.Mode.
+type PreviewRequestMode string
+
+// PreviewResult defines model for PreviewResult.
+type PreviewResult struct {
+	Diagnostics          []Diagnostic      `json:"diagnostics"`
+	DraftResourceVersion string            `json:"draftResourceVersion"`
+	EffectiveVersionId   *int64            `json:"effectiveVersionId,omitempty"`
+	Mode                 PreviewResultMode `json:"mode"`
+	Ok                   bool              `json:"ok"`
+	PreviewToken         string            `json:"previewToken"`
+	ResourceDiff         ResourceDiff      `json:"resourceDiff"`
+	SourceDiff           SourceDiff        `json:"sourceDiff"`
+	Target               struct {
+		Counts    ResourceCounts `json:"counts"`
+		IrVersion *string        `json:"irVersion"`
+	} `json:"target"`
+}
+
+// PreviewResultMode defines model for PreviewResult.Mode.
+type PreviewResultMode string
+
 // PublishResult defines model for PublishResult.
 type PublishResult struct {
 	Delivery struct {
 		Mode  PublishResultDeliveryMode `json:"mode"`
 		State string                    `json:"state"`
 	} `json:"delivery"`
-	Version Version `json:"version"`
+	Run     PublishRun `json:"run"`
+	Version Version    `json:"version"`
 }
 
 // PublishResultDeliveryMode defines model for PublishResult.Delivery.Mode.
 type PublishResultDeliveryMode string
+
+// PublishRun defines model for PublishRun.
+type PublishRun struct {
+	BaseResourceVersion string                 `json:"baseResourceVersion"`
+	CreatedAt           time.Time              `json:"createdAt"`
+	Diagnostics         []Diagnostic           `json:"diagnostics"`
+	Diff                map[string]interface{} `json:"diff"`
+	Id                  int64                  `json:"id"`
+	State               PublishRunState        `json:"state"`
+	TriggerBy           string                 `json:"triggerBy"`
+	UpdatedAt           time.Time              `json:"updatedAt"`
+	VersionId           *int64                 `json:"versionId,omitempty"`
+}
+
+// PublishRunState defines model for PublishRun.State.
+type PublishRunState string
 
 // ReplaceDraftRequest defines model for ReplaceDraftRequest.
 type ReplaceDraftRequest struct {
@@ -705,6 +1169,55 @@ type ReplaceDraftRequest struct {
 
 // ReplaceDraftRequestSourceType defines model for ReplaceDraftRequest.SourceType.
 type ReplaceDraftRequestSourceType string
+
+// ResourceChange defines model for ResourceChange.
+type ResourceChange struct {
+	After  *map[string]interface{} `json:"after,omitempty"`
+	Before *map[string]interface{} `json:"before,omitempty"`
+	Kind   ResourceChangeKind      `json:"kind"`
+	Name   string                  `json:"name"`
+	Status ResourceChangeStatus    `json:"status"`
+}
+
+// ResourceChangeKind defines model for ResourceChange.Kind.
+type ResourceChangeKind string
+
+// ResourceChangeStatus defines model for ResourceChange.Status.
+type ResourceChangeStatus string
+
+// ResourceCounts defines model for ResourceCounts.
+type ResourceCounts struct {
+	Clusters  int `json:"clusters"`
+	Endpoints int `json:"endpoints"`
+	Listeners int `json:"listeners"`
+	Routes    int `json:"routes"`
+	Secrets   int `json:"secrets"`
+}
+
+// ResourceDiff defines model for ResourceDiff.
+type ResourceDiff struct {
+	Changes     []ResourceChange `json:"changes"`
+	FromVersion *string          `json:"fromVersion,omitempty"`
+	ToVersion   *string          `json:"toVersion,omitempty"`
+}
+
+// SeriesView defines model for SeriesView.
+type SeriesView struct {
+	Key struct {
+		Dim    SeriesViewKeyDim `json:"dim"`
+		Metric string           `json:"metric"`
+		Name   string           `json:"name"`
+	} `json:"key"`
+	Kind    SeriesViewKind `json:"kind"`
+	Points  []MetricPoint  `json:"points"`
+	ResetAt *time.Time     `json:"resetAt,omitempty"`
+}
+
+// SeriesViewKeyDim defines model for SeriesView.Key.Dim.
+type SeriesViewKeyDim string
+
+// SeriesViewKind defines model for SeriesView.Kind.
+type SeriesViewKind string
 
 // Session defines model for Session.
 type Session struct {
@@ -717,6 +1230,45 @@ type Session struct {
 
 // SessionUserRoles defines model for Session.User.Roles.
 type SessionUserRoles string
+
+// SourceDiff defines model for SourceDiff.
+type SourceDiff struct {
+	Files []FileDiff `json:"files"`
+	From  int64      `json:"from"`
+	To    int64      `json:"to"`
+}
+
+// StatsOverview defines model for StatsOverview.
+type StatsOverview struct {
+	ByDimension map[string]int `json:"byDimension"`
+	Circuit     struct {
+		RemainingConnections int64 `json:"remainingConnections"`
+		RemainingRequests    int64 `json:"remainingRequests"`
+	} `json:"circuit"`
+	CollectedAt *time.Time `json:"collectedAt,omitempty"`
+	Connections int64      `json:"connections"`
+	Health      struct {
+		Degraded    int64    `json:"degraded"`
+		Healthy     int64    `json:"healthy"`
+		HealthyRate *float64 `json:"healthyRate,omitempty"`
+		Total       int64    `json:"total"`
+	} `json:"health"`
+
+	// Latency Worst observed Envoy interval quantile in milliseconds for the selected traffic dimension
+	Latency struct {
+		P50 float64 `json:"p50"`
+		P90 float64 `json:"p90"`
+		P99 float64 `json:"p99"`
+	} `json:"latency"`
+	RequestsRate float64            `json:"requestsRate"`
+	Reset        bool               `json:"reset"`
+	Series       int                `json:"series"`
+	Stale        bool               `json:"stale"`
+	StartedAt    *time.Time         `json:"startedAt,omitempty"`
+	Status       map[string]float64 `json:"status"`
+	SuccessRate  *float64           `json:"successRate,omitempty"`
+	Window       string             `json:"window"`
+}
 
 // ValidationResult defines model for ValidationResult.
 type ValidationResult struct {
@@ -731,15 +1283,16 @@ type ValidationResultMode string
 
 // Version defines model for Version.
 type Version struct {
-	Author     string    `json:"author"`
-	CreatedAt  time.Time `json:"createdAt"`
-	Id         int64     `json:"id"`
-	IrVersion  string    `json:"irVersion"`
-	Message    string    `json:"message"`
-	Mode       string    `json:"mode"`
-	ParentId   *int64    `json:"parentId,omitempty"`
-	RollbackOf *int64    `json:"rollbackOf,omitempty"`
-	State      string    `json:"state"`
+	Author     string      `json:"author"`
+	CreatedAt  time.Time   `json:"createdAt"`
+	Id         int64       `json:"id"`
+	IrVersion  string      `json:"irVersion"`
+	Message    string      `json:"message"`
+	Mode       string      `json:"mode"`
+	ParentId   *int64      `json:"parentId,omitempty"`
+	PublishRun *PublishRun `json:"publishRun,omitempty"`
+	RollbackOf *int64      `json:"rollbackOf,omitempty"`
+	State      string      `json:"state"`
 }
 
 // CsrfHeader defines model for CsrfHeader.
@@ -765,6 +1318,9 @@ type NamePath = string
 
 // Offset defines model for Offset.
 type Offset = int
+
+// PublishRunPath defines model for PublishRunPath.
+type PublishRunPath = int64
 
 // VersionPath defines model for VersionPath.
 type VersionPath = int64
@@ -797,6 +1353,9 @@ type Probe struct {
 
 // StatePayload defines model for StatePayload.
 type StatePayload map[string]interface{}
+
+// Unavailable defines model for Unavailable.
+type Unavailable = Error
 
 // CreateAuthBootstrapParams defines parameters for CreateAuthBootstrap.
 type CreateAuthBootstrapParams struct {
@@ -902,10 +1461,20 @@ type PutConfigObjectParams struct {
 // PutConfigObjectParamsXESGWRequest defines parameters for PutConfigObject.
 type PutConfigObjectParamsXESGWRequest string
 
+// PreviewConfigParams defines parameters for PreviewConfig.
+type PreviewConfigParams struct {
+	XESGWRequest PreviewConfigParamsXESGWRequest `json:"X-ESGW-Request"`
+}
+
+// PreviewConfigParamsXESGWRequest defines parameters for PreviewConfig.
+type PreviewConfigParamsXESGWRequest string
+
 // PublishConfigJSONBody defines parameters for PublishConfig.
 type PublishConfigJSONBody struct {
+	EnvoyValidate           *bool   `json:"envoyValidate,omitempty"`
 	ExpectedResourceVersion *string `json:"expectedResourceVersion,omitempty"`
 	Message                 string  `json:"message"`
+	PreviewToken            *string `json:"previewToken,omitempty"`
 }
 
 // PublishConfigParams defines parameters for PublishConfig.
@@ -915,6 +1484,20 @@ type PublishConfigParams struct {
 
 // PublishConfigParamsXESGWRequest defines parameters for PublishConfig.
 type PublishConfigParamsXESGWRequest string
+
+// ListConfigPublishRunsParams defines parameters for ListConfigPublishRuns.
+type ListConfigPublishRunsParams struct {
+	Limit  *Limit  `form:"limit,omitempty" json:"limit,omitempty"`
+	Offset *Offset `form:"offset,omitempty" json:"offset,omitempty"`
+}
+
+// RecheckConfigPublishRunParams defines parameters for RecheckConfigPublishRun.
+type RecheckConfigPublishRunParams struct {
+	XESGWRequest RecheckConfigPublishRunParamsXESGWRequest `json:"X-ESGW-Request"`
+}
+
+// RecheckConfigPublishRunParamsXESGWRequest defines parameters for RecheckConfigPublishRun.
+type RecheckConfigPublishRunParamsXESGWRequest string
 
 // ValidateConfigJSONBody defines parameters for ValidateConfig.
 type ValidateConfigJSONBody struct {
@@ -953,8 +1536,16 @@ type GetConfigVersionCompiledParamsFormat string
 
 // GetConfigVersionDiffParams defines parameters for GetConfigVersionDiff.
 type GetConfigVersionDiffParams struct {
-	Against int64 `form:"against" json:"against"`
+	Against int64                           `form:"against" json:"against"`
+	View    *GetConfigVersionDiffParamsView `form:"view,omitempty" json:"view,omitempty"`
+	Mode    *GetConfigVersionDiffParamsMode `form:"mode,omitempty" json:"mode,omitempty"`
 }
+
+// GetConfigVersionDiffParamsView defines parameters for GetConfigVersionDiff.
+type GetConfigVersionDiffParamsView string
+
+// GetConfigVersionDiffParamsMode defines parameters for GetConfigVersionDiff.
+type GetConfigVersionDiffParamsMode string
 
 // RollbackConfigVersionJSONBody defines parameters for RollbackConfigVersion.
 type RollbackConfigVersionJSONBody struct {
@@ -970,6 +1561,13 @@ type RollbackConfigVersionParams struct {
 // RollbackConfigVersionParamsXESGWRequest defines parameters for RollbackConfigVersion.
 type RollbackConfigVersionParamsXESGWRequest string
 
+// ListKubernetesServicesParams defines parameters for ListKubernetesServices.
+type ListKubernetesServicesParams struct {
+	Namespace *string `form:"namespace,omitempty" json:"namespace,omitempty"`
+	Q         *string `form:"q,omitempty" json:"q,omitempty"`
+	Limit     *int    `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetStatsOverviewParams defines parameters for GetStatsOverview.
 type GetStatsOverviewParams struct {
 	Window *GetStatsOverviewParamsWindow `form:"window,omitempty" json:"window,omitempty"`
@@ -984,6 +1582,7 @@ type ListStatsSeriesParams struct {
 	Name      *string                         `form:"name,omitempty" json:"name,omitempty"`
 	Metric    *string                         `form:"metric,omitempty" json:"metric,omitempty"`
 	Window    *ListStatsSeriesParamsWindow    `form:"window,omitempty" json:"window,omitempty"`
+	Limit     *int                            `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // ListStatsSeriesParamsDimension defines parameters for ListStatsSeries.
@@ -1009,6 +1608,9 @@ type ReplaceConfigDraftJSONRequestBody = ReplaceDraftRequest
 
 // PutConfigObjectJSONRequestBody defines body for PutConfigObject for application/json ContentType.
 type PutConfigObjectJSONRequestBody = ConfigObject
+
+// PreviewConfigJSONRequestBody defines body for PreviewConfig for application/json ContentType.
+type PreviewConfigJSONRequestBody = PreviewRequest
 
 // PublishConfigJSONRequestBody defines body for PublishConfig for application/json ContentType.
 type PublishConfigJSONRequestBody PublishConfigJSONBody
@@ -1145,8 +1747,20 @@ type ServerInterface interface {
 	// (PUT /config/objects/{kind}/{name})
 	PutConfigObject(w http.ResponseWriter, r *http.Request, kind KindPath, name NamePath, params PutConfigObjectParams)
 
+	// (POST /config/preview)
+	PreviewConfig(w http.ResponseWriter, r *http.Request, params PreviewConfigParams)
+
 	// (POST /config/publish)
 	PublishConfig(w http.ResponseWriter, r *http.Request, params PublishConfigParams)
+
+	// (GET /config/publish-runs)
+	ListConfigPublishRuns(w http.ResponseWriter, r *http.Request, params ListConfigPublishRunsParams)
+
+	// (GET /config/publish-runs/{id})
+	GetConfigPublishRun(w http.ResponseWriter, r *http.Request, id PublishRunPath)
+
+	// (POST /config/publish-runs/{id}/recheck)
+	RecheckConfigPublishRun(w http.ResponseWriter, r *http.Request, id PublishRunPath, params RecheckConfigPublishRunParams)
 
 	// (GET /config/schemas)
 	GetConfigSchemas(w http.ResponseWriter, r *http.Request)
@@ -1174,6 +1788,15 @@ type ServerInterface interface {
 
 	// (POST /config/versions/{id}/rollback)
 	RollbackConfigVersion(w http.ResponseWriter, r *http.Request, id VersionPath, params RollbackConfigVersionParams)
+
+	// (GET /disco/environment)
+	GetDiscoveryEnvironment(w http.ResponseWriter, r *http.Request)
+
+	// (GET /disco/k8s/services)
+	ListKubernetesServices(w http.ResponseWriter, r *http.Request, params ListKubernetesServicesParams)
+
+	// (GET /disco/k8s/services/{namespace}/{name})
+	GetKubernetesService(w http.ResponseWriter, r *http.Request, namespace string, name NamePath)
 
 	// (GET /envoy/stats/prometheus)
 	GetEnvoyPrometheusStats(w http.ResponseWriter, r *http.Request)
@@ -2005,6 +2628,56 @@ func (siw *ServerInterfaceWrapper) PutConfigObject(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// PreviewConfig operation middleware
+func (siw *ServerInterfaceWrapper) PreviewConfig(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PreviewConfigParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-ESGW-Request" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-ESGW-Request")]; found {
+		var XESGWRequest PreviewConfigParamsXESGWRequest
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-ESGW-Request", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-ESGW-Request", valueList[0], &XESGWRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-ESGW-Request", Err: err})
+			return
+		}
+
+		params.XESGWRequest = XESGWRequest
+
+	} else {
+		err := fmt.Errorf("Header parameter X-ESGW-Request is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-ESGW-Request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PreviewConfig(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PublishConfig operation middleware
 func (siw *ServerInterfaceWrapper) PublishConfig(w http.ResponseWriter, r *http.Request) {
 
@@ -2046,6 +2719,137 @@ func (siw *ServerInterfaceWrapper) PublishConfig(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PublishConfig(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListConfigPublishRuns operation middleware
+func (siw *ServerInterfaceWrapper) ListConfigPublishRuns(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListConfigPublishRunsParams
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "offset" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "offset", r.URL.Query(), &params.Offset, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "offset", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListConfigPublishRuns(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetConfigPublishRun operation middleware
+func (siw *ServerInterfaceWrapper) GetConfigPublishRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id PublishRunPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetConfigPublishRun(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RecheckConfigPublishRun operation middleware
+func (siw *ServerInterfaceWrapper) RecheckConfigPublishRun(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "id" -------------
+	var id PublishRunPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "int64"})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RecheckConfigPublishRunParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-ESGW-Request" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-ESGW-Request")]; found {
+		var XESGWRequest RecheckConfigPublishRunParamsXESGWRequest
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-ESGW-Request", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-ESGW-Request", valueList[0], &XESGWRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-ESGW-Request", Err: err})
+			return
+		}
+
+		params.XESGWRequest = XESGWRequest
+
+	} else {
+		err := fmt.Errorf("Header parameter X-ESGW-Request is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-ESGW-Request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RecheckConfigPublishRun(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2344,6 +3148,22 @@ func (siw *ServerInterfaceWrapper) GetConfigVersionDiff(w http.ResponseWriter, r
 		return
 	}
 
+	// ------------- Optional query parameter "view" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "view", r.URL.Query(), &params.View, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "view", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "mode" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "mode", r.URL.Query(), &params.Mode, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "mode", Err: err})
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetConfigVersionDiff(w, r, id, params)
 	}))
@@ -2405,6 +3225,115 @@ func (siw *ServerInterfaceWrapper) RollbackConfigVersion(w http.ResponseWriter, 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.RollbackConfigVersion(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDiscoveryEnvironment operation middleware
+func (siw *ServerInterfaceWrapper) GetDiscoveryEnvironment(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDiscoveryEnvironment(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListKubernetesServices operation middleware
+func (siw *ServerInterfaceWrapper) ListKubernetesServices(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListKubernetesServicesParams
+
+	// ------------- Optional query parameter "namespace" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "namespace", r.URL.Query(), &params.Namespace, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "namespace", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListKubernetesServices(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetKubernetesService operation middleware
+func (siw *ServerInterfaceWrapper) GetKubernetesService(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	// ------------- Path parameter "namespace" -------------
+	var namespace string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "namespace", r.PathValue("namespace"), &namespace, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "namespace", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "name" -------------
+	var name NamePath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "name", r.PathValue("name"), &name, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "name", Err: err})
+		return
+	}
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetKubernetesService(w, r, namespace, name)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2552,6 +3481,14 @@ func (siw *ServerInterfaceWrapper) ListStatsSeries(w http.ResponseWriter, r *htt
 	err = runtime.BindQueryParameterWithOptions("form", true, false, "window", r.URL.Query(), &params.Window, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
 	if err != nil {
 		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "window", Err: err})
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
 		return
 	}
 
@@ -2856,7 +3793,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("DELETE "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.DeleteConfigObject)
 	m.HandleFunc("GET "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.GetConfigObject)
 	m.HandleFunc("PUT "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.PutConfigObject)
+	m.HandleFunc("POST "+options.BaseURL+"/config/preview", wrapper.PreviewConfig)
 	m.HandleFunc("POST "+options.BaseURL+"/config/publish", wrapper.PublishConfig)
+	m.HandleFunc("GET "+options.BaseURL+"/config/publish-runs", wrapper.ListConfigPublishRuns)
+	m.HandleFunc("GET "+options.BaseURL+"/config/publish-runs/{id}", wrapper.GetConfigPublishRun)
+	m.HandleFunc("POST "+options.BaseURL+"/config/publish-runs/{id}/recheck", wrapper.RecheckConfigPublishRun)
 	m.HandleFunc("GET "+options.BaseURL+"/config/schemas", wrapper.GetConfigSchemas)
 	m.HandleFunc("GET "+options.BaseURL+"/config/status", wrapper.GetConfigStatus)
 	m.HandleFunc("POST "+options.BaseURL+"/config/validate", wrapper.ValidateConfig)
@@ -2866,6 +3807,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/config/versions/{id}/config", wrapper.GetConfigVersionSource)
 	m.HandleFunc("GET "+options.BaseURL+"/config/versions/{id}/diff", wrapper.GetConfigVersionDiff)
 	m.HandleFunc("POST "+options.BaseURL+"/config/versions/{id}/rollback", wrapper.RollbackConfigVersion)
+	m.HandleFunc("GET "+options.BaseURL+"/disco/environment", wrapper.GetDiscoveryEnvironment)
+	m.HandleFunc("GET "+options.BaseURL+"/disco/k8s/services", wrapper.ListKubernetesServices)
+	m.HandleFunc("GET "+options.BaseURL+"/disco/k8s/services/{namespace}/{name}", wrapper.GetKubernetesService)
 	m.HandleFunc("GET "+options.BaseURL+"/envoy/stats/prometheus", wrapper.GetEnvoyPrometheusStats)
 	m.HandleFunc("GET "+options.BaseURL+"/healthz", wrapper.GetHealth)
 	m.HandleFunc("GET "+options.BaseURL+"/metrics", wrapper.GetManagementMetrics)

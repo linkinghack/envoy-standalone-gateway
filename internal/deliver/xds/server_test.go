@@ -11,13 +11,16 @@ import (
 	"testing"
 	"time"
 
+	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
+	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
 	discoveryv3 "github.com/envoyproxy/go-control-plane/envoy/service/discovery/v3"
 	resource "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	"google.golang.org/genproto/googleapis/rpc/code"
 	statusv3 "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver"
 )
@@ -274,6 +277,112 @@ func TestNACK(t *testing.T) {
 	}
 	if again.GetVersionInfo() != xdsIR.Version {
 		t.Errorf("re-response version = %q, want unchanged %q", again.GetVersionInfo(), xdsIR.Version)
+	}
+}
+
+func TestACKsConfirmEveryRequiredResourceType(t *testing.T) {
+	xdsIR := compileS1XDS(t)
+	srv := NewServer(testNodeID, nil)
+	events, cancelEvents := srv.Events()
+	defer cancelEvents()
+	if err := srv.Apply(context.Background(), xdsIR); err != nil {
+		t.Fatalf("Apply: %v", err)
+	}
+	if event := <-events; event.Kind != deliver.EventApplied {
+		t.Fatalf("event = %+v, want Applied", event)
+	}
+
+	required := requiredTypeURLs(xdsIR)
+	seen := 0
+	for _, typeURL := range fiveTypes {
+		if !required[typeURL] {
+			continue
+		}
+		seen++
+		if err := srv.onStreamRequest(1, &discoveryv3.DiscoveryRequest{
+			Node: &corev3.Node{Id: testNodeID}, TypeUrl: typeURL, VersionInfo: xdsIR.Version,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if seen < len(required) && srv.Status().Phase == deliver.PhaseConfirmed {
+			t.Fatalf("confirmed after only %d/%d ACKs", seen, len(required))
+		}
+	}
+	if status := srv.Status(); status.Phase != deliver.PhaseConfirmed || status.Version != xdsIR.Version {
+		t.Fatalf("status = %+v, want confirmed %s", status, xdsIR.Version)
+	}
+	select {
+	case event := <-events:
+		if event.Kind != deliver.EventConfirmed || event.Version != xdsIR.Version {
+			t.Fatalf("event = %+v, want Confirmed %s", event, xdsIR.Version)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timeout waiting for Confirmed event")
+	}
+}
+
+func TestACKConfirmationAdvancesWhenResourceBodiesAreUnchanged(t *testing.T) {
+	xdsIR := compileS1XDS(t)
+	srv := NewServer(testNodeID, nil)
+	if err := srv.Apply(context.Background(), xdsIR); err != nil {
+		t.Fatal(err)
+	}
+
+	next := *xdsIR
+	next.Version = "next-version"
+	if err := srv.Apply(context.Background(), &next); err != nil {
+		t.Fatal(err)
+	}
+	for typeURL := range requiredTypeURLs(&next) {
+		if err := srv.onStreamRequest(1, &discoveryv3.DiscoveryRequest{
+			Node: &corev3.Node{Id: testNodeID}, TypeUrl: typeURL, VersionInfo: next.Version,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status := srv.Status(); status.Phase != deliver.PhaseConfirmed || status.Version != next.Version {
+		t.Fatalf("status = %+v, want confirmed %s", status, next.Version)
+	}
+}
+
+func TestACKConfirmationWaitsForRemovedResourceType(t *testing.T) {
+	xdsIR := compileS1XDS(t)
+	srv := NewServer(testNodeID, nil)
+	if err := srv.Apply(context.Background(), xdsIR); err != nil {
+		t.Fatal(err)
+	}
+
+	next := *xdsIR
+	next.Version = "without-endpoints"
+	next.Clusters = make(map[string]*clusterv3.Cluster, len(xdsIR.Clusters))
+	for name, cluster := range xdsIR.Clusters {
+		staticCluster := proto.Clone(cluster).(*clusterv3.Cluster)
+		staticCluster.ClusterDiscoveryType = &clusterv3.Cluster_Type{Type: clusterv3.Cluster_STATIC}
+		staticCluster.EdsClusterConfig = nil
+		staticCluster.LoadAssignment = proto.Clone(xdsIR.Endpoints[name]).(*endpointv3.ClusterLoadAssignment)
+		next.Clusters[name] = staticCluster
+	}
+	next.Endpoints = nil
+	if err := srv.Apply(context.Background(), &next); err != nil {
+		t.Fatal(err)
+	}
+	for typeURL := range requiredTypeURLs(&next) {
+		if err := srv.onStreamRequest(1, &discoveryv3.DiscoveryRequest{
+			Node: &corev3.Node{Id: testNodeID}, TypeUrl: typeURL, VersionInfo: next.Version,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if status := srv.Status(); status.Phase == deliver.PhaseConfirmed {
+		t.Fatal("confirmed before ACK for removed endpoint resource type")
+	}
+	if err := srv.onStreamRequest(1, &discoveryv3.DiscoveryRequest{
+		Node: &corev3.Node{Id: testNodeID}, TypeUrl: resource.EndpointType, VersionInfo: next.Version,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if status := srv.Status(); status.Phase != deliver.PhaseConfirmed {
+		t.Fatalf("status = %+v, want confirmed after endpoint removal ACK", status)
 	}
 }
 

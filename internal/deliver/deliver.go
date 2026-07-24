@@ -43,8 +43,8 @@ const (
 	PhaseDelivering Phase = "delivering"
 	// PhaseAwaitingConfirm snapshot 已受理，等待生效确认。
 	PhaseAwaitingConfirm Phase = "awaiting_confirm"
-	// PhaseConfirmed 版本已确认生效。S2 无人驱动到该态——由 S4 的
-	// M-STATE VersionConfirmEvent（CONFIRMED）驱动更新（下发层 §6.2）。
+	// PhaseConfirmed 版本已确认生效。xDS 由当前快照 required 类型 ACK
+	// 聚合驱动；static 由 M-STATE 版本观测驱动（下发层 §6.2）。
 	PhaseConfirmed Phase = "confirmed"
 	// PhaseNacked Envoy 异步拒绝某类型资源（§2.5）；Envoy 保持旧配置运行。
 	PhaseNacked Phase = "nacked"
@@ -64,12 +64,14 @@ type Status struct {
 // EventKind 是下发事件类别（下发层 §6.2）。
 type EventKind string
 
-// EventKind 枚举。S2 实现 Applied / Nacked；HotRestartFailed 与
+// EventKind 枚举。xDS 实现 Applied / Confirmed / Nacked；HotRestartFailed 与
 // SupervisorDegraded 为枚举预留——由 S7 的 M-PROC（static 热重启失败 /
 // 托管崩溃退避 degraded，下发层 §5.3/§5.4）产生。
 const (
 	// EventApplied 一次换版已受理（xds：snapshot 已装载）。
 	EventApplied EventKind = "Applied"
+	// EventConfirmed Envoy 已 ACK 当前快照中全部非空资源类型。
+	EventConfirmed EventKind = "Confirmed"
 	// EventNacked Envoy 拒绝某类型资源；Detail 含 type_url + nonce +
 	// error_detail 原文。发布流可消费它提前结束 CONFIRMING 等待。
 	EventNacked EventKind = "Nacked"
@@ -83,7 +85,7 @@ const (
 
 // Event 是下发层的异步事件（下发层 §6.2）。
 type Event struct {
-	Kind    EventKind // Applied | Nacked（HotRestartFailed/SupervisorDegraded 预留 S7）
+	Kind    EventKind // Applied | Confirmed | Nacked（其余终态预留 S7）
 	Version string    // 关联的 IR.Version
 	Detail  string    // Nacked: type_url + nonce + envoy error_detail 原文
 	At      time.Time

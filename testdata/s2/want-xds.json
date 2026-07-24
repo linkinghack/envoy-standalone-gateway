@@ -334,6 +334,7 @@
                 "cluster": "us/auth-svc",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/api/0",
               "typed_per_filter_config": {
                 "envoy.filters.http.cors": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy",
@@ -423,6 +424,7 @@
                   ]
                 }
               },
+              "stat_prefix": "rt/api/1",
               "typed_per_filter_config": {
                 "envoy.filters.http.cors": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy",
@@ -452,6 +454,7 @@
                 "prefix_rewrite": "/",
                 "timeout": "30s"
               },
+              "stat_prefix": "rt/api/2",
               "typed_per_filter_config": {
                 "envoy.filters.http.cors": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.cors.v3.CorsPolicy",
@@ -490,5 +493,5 @@
       }
     }
   },
-  "version": "f111a0d4333e"
+  "version": "8395521e257c"
 }

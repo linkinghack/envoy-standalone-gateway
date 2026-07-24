@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -71,6 +72,19 @@ func TestAuthCSRFAndSessionHTTP(t *testing.T) {
 	assertAPIError(t, response, http.StatusConflict, "CONFLICT")
 }
 
+func TestJSONRequestBodyLimitRejectsOversizedPayload(t *testing.T) {
+	server := newTestServer(t, nil, nil, nil)
+	payload := `{"username":"admin","password":"` + strings.Repeat("x", (1<<20)+1) + `"}`
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/bootstrap", strings.NewReader(payload))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-ESGW-Request", "1")
+	response := httptest.NewRecorder()
+
+	server.ServeHTTP(response, request)
+
+	assertAPIError(t, response, http.StatusBadRequest, "INVALID_ARGUMENT")
+}
+
 func TestAPIRoutingSPAFallbackAndReady(t *testing.T) {
 	t.Parallel()
 	assets := fstest.MapFS{
@@ -128,7 +142,55 @@ func TestRecoveryAndUnimplementedInventory(t *testing.T) {
 	}
 }
 
+func TestHTTPMetricsUseOperationAndStatusClass(t *testing.T) {
+	recorder := &fakeHTTPMetrics{}
+	server := newTestServerWithMetrics(t, recorder, map[string]OperationHandler{
+		"getConfigDraft": func(http.ResponseWriter, *http.Request) { panic("secret panic") },
+	})
+	response := request(t, server, http.MethodGet, "/api/v1/config/draft", nil, nil, false)
+	assertAPIError(t, response, http.StatusUnauthorized, "UNAUTHENTICATED")
+	cookie := bootstrapCookie(t, server)
+	response = request(t, server, http.MethodGet, "/api/v1/config/draft", nil, cookie, false)
+	assertAPIError(t, response, http.StatusInternalServerError, "INTERNAL")
+	response = request(t, server, http.MethodGet, "/healthz", nil, nil, false)
+	if response.Code != http.StatusOK {
+		t.Fatalf("health = %d", response.Code)
+	}
+
+	want := []httpMetricEvent{
+		{operation: "getConfigDraft", method: http.MethodGet, status: http.StatusUnauthorized},
+		{operation: "createAuthBootstrap", method: http.MethodPost, status: http.StatusCreated},
+		{operation: "getConfigDraft", method: http.MethodGet, status: http.StatusInternalServerError},
+		{operation: "getHealth", method: http.MethodGet, status: http.StatusOK},
+	}
+	if !reflect.DeepEqual(recorder.events, want) {
+		t.Fatalf("HTTP metric events = %+v, want %+v", recorder.events, want)
+	}
+}
+
+type httpMetricEvent struct {
+	operation string
+	method    string
+	status    int
+}
+
+type fakeHTTPMetrics struct {
+	events []httpMetricEvent
+}
+
+func (m *fakeHTTPMetrics) ObserveHTTPRequest(operation, method string, status int, _ time.Duration) {
+	m.events = append(m.events, httpMetricEvent{operation: operation, method: method, status: status})
+}
+
 func newTestServer(t *testing.T, assets fs.FS, ready func() bool, handlers map[string]OperationHandler) *Server {
+	return newTestServerWithConfig(t, assets, ready, handlers, nil)
+}
+
+func newTestServerWithMetrics(t *testing.T, metrics HTTPMetrics, handlers map[string]OperationHandler) *Server {
+	return newTestServerWithConfig(t, nil, nil, handlers, metrics)
+}
+
+func newTestServerWithConfig(t *testing.T, assets fs.FS, ready func() bool, handlers map[string]OperationHandler, metrics HTTPMetrics) *Server {
 	t.Helper()
 	durable, err := store.Open(filepath.Join(t.TempDir(), "esgw.db"))
 	if err != nil {
@@ -145,7 +207,7 @@ func newTestServer(t *testing.T, assets fs.FS, ready func() bool, handlers map[s
 	}
 	server, err := NewServer(Config{
 		Auth: authService, Assets: assets, Ready: ready, Handlers: handlers,
-		Logger: slog.New(slog.NewTextHandler(bytes.NewBuffer(nil), nil)), Now: func() time.Time { return now },
+		HTTPMetrics: metrics, Logger: slog.New(slog.NewTextHandler(bytes.NewBuffer(nil), nil)), Now: func() time.Time { return now },
 	})
 	if err != nil {
 		t.Fatal(err)

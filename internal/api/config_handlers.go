@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -61,9 +62,17 @@ type validationRequest struct {
 	EnvoyValidate bool `json:"envoyValidate"`
 }
 
+type previewRequest struct {
+	ExpectedResourceVersion string `json:"expectedResourceVersion"`
+	Mode                    string `json:"mode"`
+	EnvoyValidate           bool   `json:"envoyValidate"`
+}
+
 type publishRequest struct {
 	Message                 string `json:"message"`
 	ExpectedResourceVersion string `json:"expectedResourceVersion"`
+	PreviewToken            string `json:"previewToken"`
+	EnvoyValidate           bool   `json:"envoyValidate"`
 }
 
 type rollbackRequest struct {
@@ -96,9 +105,13 @@ func (a *ConfigAPI) Handlers() map[string]OperationHandler {
 		"deleteConfigObject":       a.deleteObject,
 		"getConfigSchemas":         a.getSchemas,
 		"validateConfig":           a.validate,
+		"previewConfig":            a.preview,
 		"getCompiledConfig":        a.getCompiled,
 		"getDraftDiff":             a.getDraftDiff,
 		"publishConfig":            a.publish,
+		"listConfigPublishRuns":    a.listPublishRuns,
+		"getConfigPublishRun":      a.getPublishRun,
+		"recheckConfigPublishRun":  a.recheckPublishRun,
 		"getConfigStatus":          a.getStatus,
 		"listConfigVersions":       a.listVersions,
 		"getConfigVersion":         a.getVersion,
@@ -300,6 +313,94 @@ func (a *ConfigAPI) validate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": ok, "mode": mode, "irVersion": version, "results": diagnostics})
 }
 
+func (a *ConfigAPI) preview(w http.ResponseWriter, r *http.Request) {
+	var request previewRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.ExpectedResourceVersion == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "expectedResourceVersion is required")
+		return
+	}
+	mode, ok := compileMode(request.Mode, a.Mode)
+	if !ok {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "mode must be xds or static")
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	currentHash, err := conf.DraftHash(a.DataDir)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	if currentHash != request.ExpectedResourceVersion {
+		writeError(w, http.StatusConflict, "CONFLICT", "draft changed since it was read")
+		return
+	}
+
+	baseSeq := int64(0)
+	var baseIR *ir.IR
+	var baseDiagnostics []diagnostic
+	if effective, latestErr := a.Store.LatestVersion(r.Context(), "effective"); latestErr == nil {
+		baseSeq = effective.Seq
+		baseIR, baseDiagnostics = compileSnapshot(r.Context(), a.DataDir, effective.Seq, mode)
+		for index := range baseDiagnostics {
+			baseDiagnostics[index].Stage = "effective-" + baseDiagnostics[index].Stage
+		}
+	} else if !errors.Is(latestErr, sql.ErrNoRows) {
+		writeConfigError(w, r, latestErr)
+		return
+	}
+	sourceDiff, err := conf.DiffDraftAgainstSnapshot(a.DataDir, baseSeq)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	targetIR, diagnostics := compileDraft(r.Context(), a.DataDir, mode)
+	diagnostics = append(baseDiagnostics, diagnostics...)
+	if request.EnvoyValidate && targetIR != nil && !hasErrorDiagnostics(diagnostics) {
+		diagnostics = append(diagnostics, validateWithEnvoy(r.Context(), a.DataDir)...)
+	}
+	resourceDiff := conf.ResourceDiff{Changes: []conf.ResourceChange{}}
+	if targetIR != nil && !hasErrorDiagnostics(diagnostics) && (baseSeq == 0 || (baseIR != nil && !hasErrorDiagnostics(baseDiagnostics))) {
+		resourceDiff, err = conf.DiffResources(baseIR, targetIR)
+		if err != nil {
+			writeConfigError(w, r, err)
+			return
+		}
+	}
+	if latestHash, hashErr := conf.DraftHash(a.DataDir); hashErr != nil {
+		writeConfigError(w, r, hashErr)
+		return
+	} else if latestHash != currentHash {
+		writeError(w, http.StatusConflict, "CONFLICT", "draft changed while preview was generated")
+		return
+	}
+	irVersion := ""
+	if targetIR != nil {
+		irVersion = targetIR.Version
+	}
+	response := map[string]any{
+		"ok":                   targetIR != nil && !hasErrorDiagnostics(diagnostics),
+		"mode":                 mode,
+		"draftResourceVersion": currentHash,
+		"effectiveVersionId":   nil,
+		"previewToken":         makePreviewToken(currentHash, baseSeq, mode, request.EnvoyValidate, irVersion),
+		"diagnostics":          diagnostics,
+		"sourceDiff":           sourceDiff,
+		"resourceDiff":         resourceDiff,
+		"target": map[string]any{
+			"irVersion": nullableString(irVersion),
+			"counts":    resourceCounts(targetIR),
+		},
+	}
+	if baseSeq > 0 {
+		response["effectiveVersionId"] = baseSeq
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
 func (a *ConfigAPI) getCompiled(w http.ResponseWriter, r *http.Request) {
 	mode, ok := compileMode(r.URL.Query().Get("mode"), a.Mode)
 	if !ok {
@@ -387,7 +488,32 @@ func (a *ConfigAPI) publish(w http.ResponseWriter, r *http.Request) {
 	if mode == "" {
 		mode = compile.ModeXDS
 	}
-	if output, diagnostics := compileDraft(r.Context(), a.DataDir, mode); output != nil && !hasErrorDiagnostics(diagnostics) {
+	effectiveSeq := int64(0)
+	if latest, latestErr := a.Store.LatestVersion(r.Context(), "effective"); latestErr == nil {
+		effectiveSeq = latest.Seq
+	} else if !errors.Is(latestErr, sql.ErrNoRows) {
+		writeConfigError(w, r, latestErr)
+		return
+	}
+	output, diagnostics := compileDraft(r.Context(), a.DataDir, mode)
+	if request.EnvoyValidate && output != nil && !hasErrorDiagnostics(diagnostics) {
+		diagnostics = append(diagnostics, validateWithEnvoy(r.Context(), a.DataDir)...)
+	}
+	if request.PreviewToken != "" {
+		if request.ExpectedResourceVersion == "" {
+			writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "previewToken requires expectedResourceVersion")
+			return
+		}
+		irVersion := ""
+		if output != nil {
+			irVersion = output.Version
+		}
+		if hasErrorDiagnostics(diagnostics) || request.PreviewToken != makePreviewToken(request.ExpectedResourceVersion, effectiveSeq, mode, request.EnvoyValidate, irVersion) {
+			writeError(w, http.StatusConflict, "CONFLICT", "preview token does not match the current draft and target")
+			return
+		}
+	}
+	if output != nil && !hasErrorDiagnostics(diagnostics) {
 		if latest, latestErr := a.Store.LatestVersion(r.Context(), "effective"); latestErr == nil && latest.IRVersion == output.Version {
 			writeError(w, http.StatusConflict, "NO_CHANGES", "draft compiles to the current effective version")
 			return
@@ -396,7 +522,13 @@ func (a *ConfigAPI) publish(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	result, err := a.Publisher.PublishWithBase(r.Context(), requestUser(r), request.Message, request.ExpectedResourceVersion)
+	var result conf.PublishResult
+	var err error
+	if request.PreviewToken != "" {
+		result, err = a.Publisher.PublishWithPreview(r.Context(), requestUser(r), request.Message, request.ExpectedResourceVersion, effectiveSeq)
+	} else {
+		result, err = a.Publisher.PublishWithBase(r.Context(), requestUser(r), request.Message, request.ExpectedResourceVersion)
+	}
 	if err != nil {
 		writeConfigError(w, r, err)
 		return
@@ -406,7 +538,79 @@ func (a *ConfigAPI) publish(w http.ResponseWriter, r *http.Request) {
 		writeConfigError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, publishResponse(version, a.Publisher.Deliver.Status(), string(a.Mode)))
+	run, err := a.Store.GetPublishRun(r.Context(), result.RunID)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	response, err := publishResponse(version, run, a.Publisher.Deliver.Status(), string(mode))
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, response)
+}
+
+func (a *ConfigAPI) listPublishRuns(w http.ResponseWriter, r *http.Request) {
+	limit, offset, ok := pagination(w, r)
+	if !ok {
+		return
+	}
+	runs, total, err := a.Store.ListPublishRuns(r.Context(), limit, offset)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	items := make([]map[string]any, 0, len(runs))
+	for _, run := range runs {
+		item, err := publishRunResponse(run)
+		if err != nil {
+			writeConfigError(w, r, err)
+			return
+		}
+		items = append(items, item)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+func (a *ConfigAPI) getPublishRun(w http.ResponseWriter, r *http.Request) {
+	runID, ok := publishRunPath(w, r)
+	if !ok {
+		return
+	}
+	run, err := a.Store.GetPublishRun(r.Context(), runID)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	response, err := publishRunResponse(run)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
+}
+
+func (a *ConfigAPI) recheckPublishRun(w http.ResponseWriter, r *http.Request) {
+	runID, ok := publishRunPath(w, r)
+	if !ok {
+		return
+	}
+	if err := a.Publisher.Recheck(r.Context(), runID); err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	run, err := a.Store.GetPublishRun(r.Context(), runID)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	response, err := publishRunResponse(run)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, response)
 }
 
 func (a *ConfigAPI) getStatus(w http.ResponseWriter, r *http.Request) {
@@ -453,7 +657,18 @@ func (a *ConfigAPI) getVersion(w http.ResponseWriter, r *http.Request) {
 		writeConfigError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, versionResponse(version))
+	response := versionResponse(version)
+	if run, runErr := a.Store.GetPublishRunByVersion(r.Context(), version.Seq); runErr == nil {
+		response["publishRun"], err = publishRunResponse(run)
+		if err != nil {
+			writeConfigError(w, r, err)
+			return
+		}
+	} else if !errors.Is(runErr, sql.ErrNoRows) {
+		writeConfigError(w, r, runErr)
+		return
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (a *ConfigAPI) getVersionSource(w http.ResponseWriter, r *http.Request) {
@@ -478,38 +693,39 @@ func (a *ConfigAPI) getVersionCompiled(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, err := a.Store.GetVersion(r.Context(), seq); err != nil {
+	version, err := a.Store.GetVersion(r.Context(), seq)
+	if err != nil {
 		writeConfigError(w, r, err)
 		return
 	}
-	mode, valid := compileMode(r.URL.Query().Get("mode"), a.Mode)
+	mode, valid := compileMode(r.URL.Query().Get("mode"), compile.Mode(version.Mode))
 	if !valid {
 		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "mode must be xds or static")
 		return
 	}
-	output, diagnostics := compileDraft(r.Context(), snapshotDataDir(a.DataDir, seq), mode)
+	output, diagnostics := compileSnapshot(r.Context(), a.DataDir, seq, mode)
 	if output == nil || hasErrorDiagnostics(diagnostics) {
 		writeValidationError(w, diagnostics)
 		return
 	}
 	var content []byte
-	var err error
+	var renderErr error
 	if r.URL.Query().Get("format") == "static-yaml" {
-		content, err = static.Render(output)
+		content, renderErr = static.Render(output)
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 	} else {
-		content, err = deliver.SnapshotJSON(output)
-		if err == nil {
+		content, renderErr = deliver.SnapshotJSON(output)
+		if renderErr == nil {
 			var document map[string]any
-			document, err = compiledDocument(output, content)
-			if err == nil {
+			document, renderErr = compiledDocument(output, content)
+			if renderErr == nil {
 				writeJSON(w, http.StatusOK, document)
 				return
 			}
 		}
 	}
-	if err != nil {
-		writeConfigError(w, r, err)
+	if renderErr != nil {
+		writeConfigError(w, r, renderErr)
 		return
 	}
 	_, _ = w.Write(content)
@@ -547,7 +763,37 @@ func (a *ConfigAPI) getVersionDiff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "against must be a positive version id")
 		return
 	}
-	diff, err := conf.DiffSnapshots(a.DataDir, from, to)
+	view := r.URL.Query().Get("view")
+	if view == "" || view == "source" {
+		diff, err := conf.DiffSnapshots(a.DataDir, from, to)
+		if err != nil {
+			writeConfigError(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, diff)
+		return
+	}
+	if view != "resources" {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "view must be source or resources")
+		return
+	}
+	toVersion, err := a.Store.GetVersion(r.Context(), to)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	mode, valid := compileMode(r.URL.Query().Get("mode"), compile.Mode(toVersion.Mode))
+	if !valid {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "mode must be xds or static")
+		return
+	}
+	before, beforeDiagnostics := compileSnapshot(r.Context(), a.DataDir, from, mode)
+	after, afterDiagnostics := compileSnapshot(r.Context(), a.DataDir, to, mode)
+	if before == nil || after == nil || hasErrorDiagnostics(beforeDiagnostics) || hasErrorDiagnostics(afterDiagnostics) {
+		writeValidationError(w, append(beforeDiagnostics, afterDiagnostics...))
+		return
+	}
+	diff, err := conf.DiffResources(before, after)
 	if err != nil {
 		writeConfigError(w, r, err)
 		return
@@ -589,7 +835,21 @@ func (a *ConfigAPI) rollback(w http.ResponseWriter, r *http.Request) {
 		writeConfigError(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, publishResponse(version, a.Publisher.Deliver.Status(), string(a.Mode)))
+	run, err := a.Store.GetPublishRun(r.Context(), result.RunID)
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	mode := a.Mode
+	if mode == "" {
+		mode = compile.ModeXDS
+	}
+	response, err := publishResponse(version, run, a.Publisher.Deliver.Status(), string(mode))
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, response)
 }
 
 func (a *ConfigAPI) findObject(rawKind, name string) (objectRecord, *conf.Draft, error) {
@@ -656,8 +916,26 @@ func readDraft(dataDir string) (draftResponse, error) {
 	return response, nil
 }
 
-func compileDraft(_ context.Context, dataDir string, mode compile.Mode) (*ir.IR, []diagnostic) {
-	draft, loadErrs, err := conf.LoadDraft(dataDir)
+func compileDraft(ctx context.Context, dataDir string, mode compile.Mode) (*ir.IR, []diagnostic) {
+	return compileSource(ctx, dataDir, dataDir, mode)
+}
+
+func compileSnapshot(ctx context.Context, dataDir string, seq int64, mode compile.Mode) (*ir.IR, []diagnostic) {
+	sourceDir := snapshotDataDir(dataDir, seq)
+	if _, err := os.Stat(filepath.Join(sourceDir, "native.yaml")); err == nil {
+		output, loadErr := conf.LoadNative(filepath.Join(sourceDir, "native.yaml"))
+		if loadErr != nil {
+			return nil, []diagnostic{{Stage: "validate", Message: loadErr.Error(), Severity: "error"}}
+		}
+		return output, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, []diagnostic{{Stage: "schema", Message: err.Error(), Severity: "error"}}
+	}
+	return compileSource(ctx, sourceDir, dataDir, mode)
+}
+
+func compileSource(_ context.Context, sourceDir, materialDataDir string, mode compile.Mode) (*ir.IR, []diagnostic) {
+	draft, loadErrs, err := conf.LoadDraft(sourceDir)
 	if err != nil {
 		return nil, []diagnostic{{Stage: "schema", Message: err.Error(), Severity: "error"}}
 	}
@@ -665,14 +943,14 @@ func compileDraft(_ context.Context, dataDir string, mode compile.Mode) (*ir.IR,
 		return nil, loadDiagnostics(loadErrs)
 	}
 	if draft.Mode == conf.ModeNative {
-		output, err := conf.LoadNative(filepath.Join(dataDir, "native.yaml"))
+		output, err := conf.LoadNative(filepath.Join(sourceDir, "native.yaml"))
 		if err != nil {
 			return nil, []diagnostic{{Stage: "validate", Message: err.Error(), Severity: "error"}}
 		}
 		return output, nil
 	}
 	output, compileErrs := compile.Compile(draft.Config, compile.Options{
-		Mode: mode, ManagedCertificateDir: filepath.Join(dataDir, "certs"),
+		Mode: mode, ManagedCertificateDir: filepath.Join(materialDataDir, "certs"),
 	})
 	return output, compileDiagnostics(compileErrs)
 }
@@ -824,7 +1102,7 @@ func writeConfigError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows), errors.Is(err, os.ErrNotExist):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "configuration resource not found")
-	case errors.Is(err, conf.ErrDraftChanged), errors.Is(err, conf.ErrPublishActive), strings.Contains(err.Error(), "force is required"), strings.Contains(strings.ToLower(err.Error()), "conflict"):
+	case errors.Is(err, conf.ErrDraftChanged), errors.Is(err, conf.ErrPreviewChanged), errors.Is(err, conf.ErrPublishActive), errors.Is(err, conf.ErrPublishNotTimedOut), strings.Contains(err.Error(), "force is required"), strings.Contains(strings.ToLower(err.Error()), "conflict"):
 		writeError(w, http.StatusConflict, "CONFLICT", err.Error())
 	case strings.Contains(err.Error(), "validate"), strings.Contains(err.Error(), "draft load failed"), strings.Contains(err.Error(), "compile"):
 		writeError(w, http.StatusUnprocessableEntity, "VALIDATION_FAILED", err.Error())
@@ -865,6 +1143,15 @@ func versionPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	return seq, true
 }
 
+func publishRunPath(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "publish run id must be positive")
+		return 0, false
+	}
+	return id, true
+}
+
 func versionResponse(version store.Version) map[string]any {
 	return map[string]any{
 		"id": version.Seq, "createdAt": version.CreatedAt, "author": version.Author,
@@ -873,12 +1160,87 @@ func versionResponse(version store.Version) map[string]any {
 	}
 }
 
-func publishResponse(version store.Version, status deliver.Status, mode string) map[string]any {
-	return map[string]any{"version": versionResponse(version), "delivery": deliveryResponse(status, mode)}
+func publishResponse(version store.Version, run store.PublishRun, status deliver.Status, mode string) (map[string]any, error) {
+	runPayload, err := publishRunResponse(run)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"version": versionResponse(version), "run": runPayload, "delivery": deliveryResponse(status, mode)}, nil
+}
+
+func publishRunResponse(run store.PublishRun) (map[string]any, error) {
+	diagnostics, err := publishRunDiagnostics(run.ErrorsJSON)
+	if err != nil {
+		return nil, fmt.Errorf("decode publish run %d diagnostics: %w", run.ID, err)
+	}
+	diffPayload := map[string]any{}
+	if run.DiffJSON != "" {
+		if err := json.Unmarshal([]byte(run.DiffJSON), &diffPayload); err != nil {
+			return nil, fmt.Errorf("decode publish run %d diff: %w", run.ID, err)
+		}
+	}
+	response := map[string]any{
+		"id": run.ID, "versionId": nil, "triggerBy": run.TriggerBy, "state": run.State,
+		"baseResourceVersion": run.BaseHash, "diagnostics": diagnostics, "diff": diffPayload,
+		"createdAt": run.CreatedAt, "updatedAt": run.UpdatedAt,
+	}
+	if run.VersionSeq > 0 {
+		response["versionId"] = run.VersionSeq
+	}
+	return response, nil
+}
+
+func publishRunDiagnostics(raw string) ([]diagnostic, error) {
+	if raw == "" || raw == "[]" {
+		return []diagnostic{}, nil
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
+		return nil, err
+	}
+	out := make([]diagnostic, 0, len(entries))
+	for _, entry := range entries {
+		var message string
+		if err := json.Unmarshal(entry, &message); err == nil {
+			out = append(out, diagnostic{Stage: "publish", Message: message, Severity: "error"})
+			continue
+		}
+		var value compile.CompileError
+		if err := json.Unmarshal(entry, &value); err != nil || value.Message == "" {
+			return nil, fmt.Errorf("unsupported diagnostic %s", entry)
+		}
+		out = append(out, compileDiagnostics([]compile.CompileError{value})...)
+	}
+	return out, nil
 }
 
 func deliveryResponse(status deliver.Status, mode string) map[string]any {
 	return map[string]any{"mode": mode, "state": status.Phase, "version": status.Version, "detail": status.Detail, "updatedAt": status.UpdatedAt}
+}
+
+func makePreviewToken(resourceVersion string, effectiveSeq int64, mode compile.Mode, envoyValidate bool, irVersion string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("esgw-preview-v1\x00%s\x00%d\x00%s\x00%t\x00%s", resourceVersion, effectiveSeq, mode, envoyValidate, irVersion)))
+	return fmt.Sprintf("v1:%x", sum[:])
+}
+
+func nullableString(value string) any {
+	if value == "" {
+		return nil
+	}
+	return value
+}
+
+func resourceCounts(output *ir.IR) map[string]int {
+	counts := map[string]int{"listeners": 0, "clusters": 0, "routes": 0, "endpoints": 0, "secrets": 0}
+	if output == nil {
+		return counts
+	}
+	counts["listeners"] = len(output.Listeners)
+	counts["clusters"] = len(output.Clusters)
+	counts["routes"] = len(output.Routes)
+	counts["endpoints"] = len(output.Endpoints)
+	counts["secrets"] = len(output.Secrets)
+	return counts
 }
 
 func requestUser(r *http.Request) string {

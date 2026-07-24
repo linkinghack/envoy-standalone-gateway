@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"github.com/linkinghack/envoy-standalone-gateway/internal/compile"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/ir"
+	"github.com/linkinghack/envoy-standalone-gateway/internal/protocol"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/state"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/store"
 )
@@ -26,15 +28,23 @@ type Publisher struct {
 	Deliver        deliver.Deliverer
 	Mode           compile.Mode
 	ConfirmTimeout time.Duration
+	Metrics        PublishMetrics
 	mu             sync.Mutex
 	state          *state.Service
 	stateCancel    func()
 }
 
+// PublishMetrics receives terminal publish outcomes without configuration,
+// identity, resource names or error details.
+type PublishMetrics interface {
+	ObservePublishRun(mode, state string)
+	ObservePublishConfirm(mode string, duration time.Duration)
+}
+
 // AttachState wires M-STATE confirmation events into the publish state machine.
 // The returned function stops the subscription goroutine.
 func (p *Publisher) AttachState(service *state.Service) func() {
-	if p == nil || service == nil {
+	if p == nil || service == nil || p.Deliver == nil {
 		return func() {}
 	}
 	p.mu.Lock()
@@ -45,20 +55,36 @@ func (p *Publisher) AttachState(service *state.Service) func() {
 	}
 	events := make(chan state.VersionConfirmEvent, 8)
 	cancelSub := service.SubscribeConfirm(events)
+	deliveryEvents, cancelDelivery := p.Deliver.Events()
 	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	var stopOnce sync.Once
 	p.state = service
 	p.stateCancel = func() {
-		cancel()
-		cancelSub()
+		stopOnce.Do(func() {
+			cancel()
+			cancelSub()
+			cancelDelivery()
+			<-done
+		})
 	}
 	p.mu.Unlock()
 	go func() {
+		defer close(done)
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case event := <-events:
 				_ = p.handleConfirmEvent(context.Background(), event)
+			case event, ok := <-deliveryEvents:
+				if !ok {
+					deliveryEvents = nil
+					continue
+				}
+				if event.Kind == deliver.EventConfirmed {
+					service.ConfirmVersion(event.Version)
+				}
 			}
 		}
 	}()
@@ -80,7 +106,11 @@ func (p *Publisher) handleConfirmEvent(ctx context.Context, event state.VersionC
 		if event.Status == "CONFIRMED" {
 			return p.confirmLocked(ctx, run, v, event.Observed)
 		}
-		return p.Store.TransitionPublish(ctx, run.ID, v.Seq, "TIMEOUT", "timeout", false)
+		if err := p.Store.TransitionPublish(ctx, run.ID, v.Seq, "TIMEOUT", "timeout", false); err != nil {
+			return err
+		}
+		p.observePublishRun("TIMEOUT")
+		return nil
 	}
 	return nil
 }
@@ -99,6 +129,11 @@ var (
 	ErrPublishActive = errors.New("conf: another publish is already active")
 	// ErrDraftChanged indicates an optimistic-concurrency base hash mismatch.
 	ErrDraftChanged = errors.New("conf: draft changed since it was read")
+	// ErrPreviewChanged indicates the effective version changed after preview.
+	ErrPreviewChanged = errors.New("conf: effective version changed since preview")
+	// ErrPublishNotTimedOut indicates recheck was requested for a run that is
+	// not in the retryable TIMEOUT state.
+	ErrPublishNotTimedOut = errors.New("conf: publish run is not timed out")
 )
 
 // Publish is the convenience form without an optimistic-concurrency token.
@@ -123,10 +158,21 @@ func (p *Publisher) PublishWithBase(ctx context.Context, author, message, baseHa
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.publishWithBaseLocked(ctx, author, message, baseHash, 0)
+	return p.publishWithBaseLocked(ctx, author, message, baseHash, 0, -1)
 }
 
-func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, baseHash string, rollbackOf int64) (PublishResult, error) {
+// PublishWithPreview additionally verifies the effective version observed by
+// preview while holding the same lock used by confirmation.
+func (p *Publisher) PublishWithPreview(ctx context.Context, author, message, baseHash string, effectiveSeq int64) (PublishResult, error) {
+	if p == nil || p.Store == nil || p.Deliver == nil {
+		return PublishResult{}, errors.New("publisher requires store and deliverer")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.publishWithBaseLocked(ctx, author, message, baseHash, 0, effectiveSeq)
+}
+
+func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, baseHash string, rollbackOf, expectedEffectiveSeq int64) (PublishResult, error) {
 	draft, loadErrs, err := LoadDraft(p.DataDir)
 	if err != nil {
 		return PublishResult{}, err
@@ -134,7 +180,21 @@ func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, 
 	if baseHash != "" && baseHash != draft.Hash {
 		return PublishResult{}, fmt.Errorf("%w: want %s, current %s", ErrDraftChanged, baseHash, draft.Hash)
 	}
-	run := store.PublishRun{TriggerBy: author, BaseHash: draft.Hash, State: "VALIDATING"}
+	if expectedEffectiveSeq >= 0 {
+		currentEffectiveSeq := int64(0)
+		if effective, latestErr := p.Store.LatestVersion(ctx, "effective"); latestErr == nil {
+			currentEffectiveSeq = effective.Seq
+		} else if !errors.Is(latestErr, sql.ErrNoRows) {
+			return PublishResult{}, fmt.Errorf("read effective version: %w", latestErr)
+		}
+		if currentEffectiveSeq != expectedEffectiveSeq {
+			return PublishResult{}, fmt.Errorf("%w: previewed %d, current %d", ErrPreviewChanged, expectedEffectiveSeq, currentEffectiveSeq)
+		}
+	}
+	run := store.PublishRun{
+		TriggerBy: author, BaseHash: draft.Hash, State: "VALIDATING",
+		CreatedAt: time.Now().UTC(),
+	}
 	run.ID, err = p.Store.CreatePublishRun(ctx, run)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") || strings.Contains(strings.ToLower(err.Error()), "constraint") {
@@ -148,7 +208,9 @@ func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, 
 			run.ErrorsJSON = marshalErrors([]string{cause.Error()})
 		}
 		run.UpdatedAt = time.Now().UTC()
-		_ = p.Store.UpdatePublishRun(ctx, run)
+		if updateErr := p.Store.UpdatePublishRun(ctx, run); updateErr == nil {
+			p.observePublishRun(state)
+		}
 		return cause
 	}
 	if len(loadErrs) != 0 {
@@ -211,8 +273,18 @@ func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, 
 			"secrets": len(out.Secrets),
 		},
 	}
-	if _, err := Snapshot(p.DataDir, seq, meta); err != nil {
+	snapshotDir, err := snapshotWithHash(p.DataDir, seq, meta, draft.Hash)
+	if err != nil {
 		return PublishResult{}, failRun("PUBLISH_FAILED", err)
+	}
+	immutable, immutableErr := compileSnapshotSource(snapshotDir, p.DataDir, draft.Mode, p.Mode)
+	if immutableErr != nil {
+		_ = os.RemoveAll(snapshotDir)
+		return PublishResult{}, failRun("PUBLISH_FAILED", immutableErr)
+	}
+	if immutable.Version != out.Version {
+		_ = os.RemoveAll(snapshotDir)
+		return PublishResult{}, failRun("PUBLISH_FAILED", fmt.Errorf("%w: compiled %s, snapshot %s", ErrDraftChanged, out.Version, immutable.Version))
 	}
 	if parentSeq > 0 {
 		if diff, diffErr := DiffSnapshots(p.DataDir, parentSeq, seq); diffErr == nil {
@@ -255,6 +327,12 @@ func (p *Publisher) publishWithBaseLocked(ctx context.Context, author, message, 
 			timeout = 30 * time.Second
 		}
 		p.state.ExpectVersion(out.Version, timeout)
+		if p.Mode == compile.ModeXDS {
+			status := p.Deliver.Status()
+			if status.Version == out.Version && status.Phase == deliver.PhaseConfirmed {
+				p.state.ConfirmVersion(out.Version)
+			}
+		}
 	}
 	return PublishResult{Seq: seq, RunID: run.ID, IRVersion: out.Version, State: "confirming", IR: out}, nil
 }
@@ -287,7 +365,20 @@ func (p *Publisher) confirmLocked(ctx context.Context, run store.PublishRun, v s
 	if observedIRVersion != v.IRVersion {
 		return fmt.Errorf("confirm version mismatch: observed %s, want %s", observedIRVersion, v.IRVersion)
 	}
-	return p.Store.TransitionPublish(ctx, run.ID, v.Seq, "EFFECTIVE", "effective", true)
+	if err := p.Store.TransitionPublish(ctx, run.ID, v.Seq, "EFFECTIVE", "effective", true); err != nil {
+		return err
+	}
+	p.observePublishRun("EFFECTIVE")
+	if p.Metrics != nil {
+		p.Metrics.ObservePublishConfirm(string(p.Mode), time.Since(run.CreatedAt))
+	}
+	return nil
+}
+
+func (p *Publisher) observePublishRun(state string) {
+	if p.Metrics != nil {
+		p.Metrics.ObservePublishRun(string(p.Mode), state)
+	}
 }
 
 // Recheck moves a timed-out publish back to confirmation and asks M-STATE to
@@ -307,7 +398,7 @@ func (p *Publisher) Recheck(ctx context.Context, runID int64) error {
 		return err
 	}
 	if run.State != "TIMEOUT" {
-		return fmt.Errorf("publish run %d is %s, want TIMEOUT", runID, run.State)
+		return fmt.Errorf("%w: run %d is %s", ErrPublishNotTimedOut, runID, run.State)
 	}
 	v, err := p.Store.GetVersion(ctx, run.VersionSeq)
 	if err != nil {
@@ -321,12 +412,41 @@ func (p *Publisher) Recheck(ctx context.Context, runID int64) error {
 		timeout = 30 * time.Second
 	}
 	p.state.ExpectVersion(v.IRVersion, timeout)
+	if p.Mode == compile.ModeXDS {
+		status := p.Deliver.Status()
+		if status.Version == v.IRVersion && status.Phase == deliver.PhaseConfirmed {
+			p.state.ConfirmVersion(v.IRVersion)
+		}
+	}
 	return nil
 }
 
 func marshalErrors(values []string) string {
 	b, _ := json.Marshal(values)
 	return string(b)
+}
+
+func compileSnapshotSource(snapshotDir, materialDataDir, mode string, compileMode compile.Mode) (*ir.IR, error) {
+	sourceDir := filepath.Join(snapshotDir, "config")
+	if mode == ModeNative {
+		return LoadNative(filepath.Join(sourceDir, "native.yaml"))
+	}
+	config, loadErrs := protocol.LoadDir(filepath.Join(sourceDir, "config.d"))
+	if len(loadErrs) != 0 {
+		return nil, fmt.Errorf("snapshot draft validation failed: %s", loadErrs[0].Message)
+	}
+	output, compileErrs := compile.Compile(config, compile.Options{
+		Mode: compileMode, ManagedCertificateDir: filepath.Join(materialDataDir, "certs"),
+	})
+	for _, compileErr := range compileErrs {
+		if compileErr.Severity == compile.SeverityError {
+			return nil, fmt.Errorf("snapshot compile failed: %s", compileErr.Message)
+		}
+	}
+	if output == nil {
+		return nil, errors.New("snapshot compile returned no IR")
+	}
+	return output, nil
 }
 
 func marshalCompileErrors(values []compile.CompileError) string {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/api"
+	"github.com/linkinghack/envoy-standalone-gateway/internal/api/contract"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/auth"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/certstore"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/compile"
@@ -26,10 +27,13 @@ import (
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver"
 	staticdeliver "github.com/linkinghack/envoy-standalone-gateway/internal/deliver/static"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver/xds"
+	"github.com/linkinghack/envoy-standalone-gateway/internal/disco"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/ir"
+	managementmetrics "github.com/linkinghack/envoy-standalone-gateway/internal/metrics"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/proc"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/state"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/store"
+	"github.com/linkinghack/envoy-standalone-gateway/internal/version"
 )
 
 // App is the only production composition root. It owns module construction,
@@ -43,7 +47,9 @@ type App struct {
 	static     *staticdeliver.Server
 	supervisor *proc.Supervisor
 	state      *state.Service
+	discovery  *disco.Service
 	publisher  *conf.Publisher
+	metrics    *managementmetrics.Registry
 	api        *api.Server
 
 	ready       atomic.Bool
@@ -81,7 +87,16 @@ func NewApp(cfg *config.Config, assets fs.FS, log *slog.Logger) (*App, error) {
 	if err != nil {
 		return fail(err)
 	}
-	stateService := state.New(cfg.Deliver.XDS.NodeID, &state.HTTPClient{Address: cfg.Deliver.XDS.AdminAddress})
+	operationIDs := make([]string, 0, len(contract.Operations))
+	for _, operation := range contract.Operations {
+		operationIDs = append(operationIDs, operation.ID)
+	}
+	metricsRegistry := managementmetrics.New(managementmetrics.Options{
+		Version: version.Version, OperationIDs: operationIDs,
+	})
+	stateService := state.New(cfg.Deliver.XDS.NodeID, &state.HTTPClient{
+		Address: cfg.Deliver.XDS.AdminAddress, Metrics: metricsRegistry,
+	})
 	var deliverer deliver.Deliverer
 	var xdsServer *xds.Server
 	var staticServer *staticdeliver.Server
@@ -119,27 +134,34 @@ func NewApp(cfg *config.Config, assets fs.FS, log *slog.Logger) (*App, error) {
 		debug.FreeOSMemory()
 	}
 
-	publisher := &conf.Publisher{DataDir: cfg.DataDir, Store: durable, Deliver: deliverer, Mode: mode}
+	publisher := &conf.Publisher{
+		DataDir: cfg.DataDir, Store: durable, Deliver: deliverer, Mode: mode, Metrics: metricsRegistry,
+	}
 	if cfg.Deliver.Mode == config.ModeStatic && !cfg.Proc.Enabled {
 		publisher.ConfirmTimeout = 10 * time.Minute
 	}
 	detachState := publisher.AttachState(stateService)
 	certificateService := &certstore.Service{DataDir: cfg.DataDir, Store: durable}
 
-	configAPI := &api.ConfigAPI{DataDir: cfg.DataDir, Store: durable, Publisher: publisher, Mode: compile.ModeXDS}
+	configAPI := &api.ConfigAPI{DataDir: cfg.DataDir, Store: durable, Publisher: publisher, Mode: mode}
 	stateAPI := &api.StateAPI{
 		State: stateService, Prometheus: stateService.PrometheusProxy(),
 		Mode: cfg.Deliver.Mode, Topology: cfg.API.Topology,
 	}
 	certificateAPI := &api.CertificateAPI{Certificates: certificateService}
-	handlers, err := api.MergeHandlers(configAPI.Handlers(), stateAPI.Handlers(), certificateAPI.Handlers())
+	discoveryService := disco.NewService(disco.Config{
+		Enabled: cfg.Disco.Enabled, Namespaces: cfg.Disco.Namespaces,
+		ResyncInterval: cfg.Disco.ResyncInterval.Duration, CacheSyncTimeout: cfg.Disco.CacheSyncTimeout.Duration,
+	}, disco.Options{Logger: log, Metrics: metricsRegistry})
+	discoveryAPI := &api.DiscoAPI{Discovery: discoveryService}
+	handlers, err := api.MergeHandlers(configAPI.Handlers(), stateAPI.Handlers(), certificateAPI.Handlers(), discoveryAPI.Handlers())
 	if err != nil {
 		detachState()
 		return fail(fmt.Errorf("core: compose API handlers: %w", err))
 	}
 	app := &App{
 		config: cfg, log: log, store: durable, deliver: deliverer, xds: xdsServer, static: staticServer, state: stateService,
-		publisher: publisher, detachState: detachState,
+		discovery: discoveryService, publisher: publisher, metrics: metricsRegistry, detachState: detachState,
 	}
 	if cfg.Proc.Enabled {
 		supervisor, supervisorErr := buildSupervisor(cfg, stateService, log)
@@ -154,7 +176,7 @@ func NewApp(cfg *config.Config, assets fs.FS, log *slog.Logger) (*App, error) {
 	}
 	apiServer, err := api.NewServer(api.Config{
 		Auth: authService, Handlers: handlers, Assets: assets,
-		Ready: app.ready.Load, Logger: log,
+		Ready: app.ready.Load, Metrics: metricsRegistry.Handler(), HTTPMetrics: metricsRegistry, Logger: log,
 	})
 	if err != nil {
 		detachState()
@@ -178,8 +200,18 @@ func (a *App) Run(ctx context.Context) error {
 		return errors.New("core: app is not initialized")
 	}
 	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
+	defer func() {
+		cancel()
+		if a.discovery != nil {
+			a.discovery.Wait()
+		}
+	}()
 	defer func() { _ = a.Close() }()
+	if a.discovery != nil {
+		if err := a.discovery.Start(runCtx); err != nil {
+			return fmt.Errorf("core: start discovery: %w", err)
+		}
+	}
 
 	var xdsListener net.Listener
 	var err error
@@ -206,9 +238,7 @@ func (a *App) Run(ctx context.Context) error {
 		CertsInterval: a.config.State.CertsInterval.Duration,
 	})
 	defer stopState()
-	httpServer := &http.Server{
-		Handler: a.api, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second,
-	}
+	httpServer := newManagementHTTPServer(a.api)
 	type serveResult struct {
 		name string
 		err  error
@@ -276,6 +306,17 @@ func (a *App) Run(ctx context.Context) error {
 		}
 	}
 	return firstErr
+}
+
+func newManagementHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    64 << 10,
+	}
 }
 
 // Close releases subscriptions and the durable Store. It is idempotent.

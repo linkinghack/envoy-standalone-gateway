@@ -219,3 +219,25 @@ func TestDraftDocumentCRUD(t *testing.T) {
 		t.Fatalf("after delete draft=%+v errs=%v err=%v", draft, errs, err)
 	}
 }
+
+func TestWriteDraftDocumentDoesNotDependOnSystemTemp(t *testing.T) {
+	data := t.TempDir()
+	configDir := filepath.Join(data, "config.d")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(configDir, "upstream.yaml")
+	body := "apiVersion: esgw/v1alpha1\nkind: Upstream\nmetadata: {name: backend}\nspec:\n  endpoints: [{address: 127.0.0.1, port: 8080}]\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(data, "missing-system-temp"))
+	replacement := []byte("apiVersion: esgw/v1alpha1\nkind: Upstream\nmetadata: {name: backend}\nspec:\n  endpoints: [{address: 10.0.0.8, port: 8080}]\n")
+	if err := WriteDraftDocument(data, protocol.Origin{File: path}, replacement); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(content), "10.0.0.8") {
+		t.Fatalf("content=%q err=%v", content, err)
+	}
+}

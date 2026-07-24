@@ -58,6 +58,12 @@ func parseCompileFlags(args []string, stderr io.Writer) (compileFlags, error) {
 	}
 	fs := flag.NewFlagSet("compile", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		eprintln(stderr, "usage: esgw compile -f <dir> [--mode static|xds] [-o <file>] [--envoy-validate[=<path>]]")
+		fs.PrintDefaults()
+		eprintln(stderr, "  -envoy-validate[=path]")
+		eprintln(stderr, "    validate the equivalent static config with Envoy")
+	}
 	fs.StringVar(&cf.dir, "f", "", "config directory to load (required)")
 	fs.StringVar(&cf.mode, "mode", string(compile.ModeStatic), "output mode: static | xds")
 	fs.StringVar(&cf.out, "o", "", "output file (default: stdout)")

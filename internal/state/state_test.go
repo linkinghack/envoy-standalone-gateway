@@ -3,11 +3,13 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -74,6 +76,32 @@ func TestServiceSingleflightAllowsWaiterCancellation(t *testing.T) {
 	}
 	if got := admin.callCount(); got != 1 {
 		t.Fatalf("admin calls = %d, want 1", got)
+	}
+}
+
+func TestServiceStopWaitsForPollAndConfirmationLoops(t *testing.T) {
+	admin := &blockingAdmin{started: make(chan struct{}), release: make(chan struct{})}
+	service := New("node-1", admin)
+	stop := service.Start(context.Background(), PollConfig{
+		ReadyInterval: time.Hour, StatsInterval: time.Hour, ClustersInterval: time.Hour,
+		ConfigInterval: time.Hour, CertsInterval: time.Hour,
+	})
+	service.ExpectVersion("pending", time.Hour)
+	select {
+	case <-admin.started:
+	case <-time.After(time.Second):
+		t.Fatal("confirmation loop did not start admin request")
+	}
+	stopped := make(chan struct{})
+	go func() {
+		stop()
+		stop()
+		close(stopped)
+	}()
+	select {
+	case <-stopped:
+	case <-time.After(time.Second):
+		t.Fatal("service stop did not cancel and join background loops")
 	}
 }
 
@@ -216,6 +244,30 @@ func TestServiceConfirmsConfigDumpVersion(t *testing.T) {
 	}
 }
 
+func TestServiceAcceptsAuthoritativeVersionConfirmation(t *testing.T) {
+	service := New("node-1", fakeAdmin{})
+	events := make(chan VersionConfirmEvent, 1)
+	cancel := service.SubscribeConfirm(events)
+	defer cancel()
+	service.ExpectVersion("next", time.Second)
+	service.ConfirmVersion("stale")
+	if status := service.VersionStatus(context.Background()); status.Status != "IDLE" {
+		t.Fatalf("stale confirmation changed status: %+v", status)
+	}
+	service.ConfirmVersion("next")
+	if status := service.VersionStatus(context.Background()); status.Status != "CONFIRMED" || status.Observed != "next" {
+		t.Fatalf("status = %+v", status)
+	}
+	select {
+	case event := <-events:
+		if event.Status != "CONFIRMED" || event.Expected != "next" || event.Observed != "next" {
+			t.Fatalf("event = %+v", event)
+		}
+	default:
+		t.Fatal("missing confirmation event")
+	}
+}
+
 func TestServiceTimesOutVersionConfirmation(t *testing.T) {
 	service := New("node-1", fakeAdmin{responses: map[string][]byte{
 		"/server_info":             []byte(`{"version":"1.30","state":"LIVE"}`),
@@ -256,6 +308,16 @@ func TestConfigDumpVersionsIgnoresEDSForConfirmation(t *testing.T) {
 		{"@type":"type.googleapis.com/envoy.admin.v3.EndpointsConfigDump","version_info":"v1#eds-2"}
 	]}`))
 	if got != "v1" || len(resources) != 1 || resources[0].Version != "v1" {
+		t.Fatalf("got=%q resources=%+v", got, resources)
+	}
+}
+
+func TestConfigDumpVersionsReadsStaticBootstrapMetadata(t *testing.T) {
+	got, resources := configDumpVersions([]byte(`{"configs":[{
+		"@type":"type.googleapis.com/envoy.admin.v3.BootstrapConfigDump",
+		"bootstrap":{"node":{"metadata":{"esgw.config_version":"static-v1","unrelated":"ignore"}}}
+	}]}`))
+	if got != "static-v1" || len(resources) != 1 || resources[0] != (ResourceVersion{Type: "static-bootstrap", Version: "static-v1"}) {
 		t.Fatalf("got=%q resources=%+v", got, resources)
 	}
 }
@@ -337,16 +399,67 @@ func TestServiceCollectsReadyStatsAndCerts(t *testing.T) {
 }
 
 func TestParseStatsAndCerts(t *testing.T) {
-	samples := parseStats([]byte(`{"stats":[{"name":"listener.0.0.0.0_443.downstream_cx_active","value":3},{"name":"foo","value":false}],"histograms":[{"name":"cluster.us/api.upstream_rq_time","supported_quantiles":[{"quantile":0.5,"value":12},{"quantile":0.99,"value":99}]}]}`))
-	if len(samples) != 3 || samples[0].Key.Dim != "listener" || samples[0].Value != 3 {
+	samples := parseStats([]byte(`{"stats":[
+		{"name":"listener.0.0.0.0_443.downstream_cx_active","value":3},
+		{"name":"foo","value":false},
+		{"histograms":{"supported_quantiles":[0,50,90,99],"computed_quantiles":[
+			{"name":"cluster.us/api.upstream_rq_time","values":[{"interval":0,"cumulative":0},{"interval":12.4,"cumulative":20},{"interval":42,"cumulative":50},{"interval":99,"cumulative":100}]}
+		]}}
+	]}`))
+	if len(samples) != 4 || samples[0].Key.Dim != "listener" || samples[0].Value != 3 {
 		t.Fatalf("samples=%+v", samples)
 	}
-	if samples[1].Key.Metric != "upstream_rq_time.p50" || samples[2].Key.Metric != "upstream_rq_time.p99" {
+	if samples[1].Key.Dim != "cluster" || samples[1].Key.Name != "us/api" || samples[1].Key.Metric != "latency_ms.p50" || samples[1].Value != 12 || samples[2].Key.Metric != "latency_ms.p90" || samples[3].Key.Metric != "latency_ms.p99" {
 		t.Fatalf("histogram samples=%+v", samples)
 	}
 	certs := parseCerts([]byte(`{"certificates":[{"name":"crt/web/0","expiration_time":"2099-01-01T00:00:00Z","days_until_expiration":12}]}`))
 	if len(certs) != 1 || certs[0].DaysLeft != 12 || certs[0].Owner.Name != "web" {
 		t.Fatalf("certs=%+v", certs)
+	}
+}
+
+func TestParseStatsPreservesRouteAndDottedClusterNames(t *testing.T) {
+	samples := parseStats([]byte(`{"stats":[
+		{"name":"vhost.api.vhost.route.rt/checkout.v2/canary.upstream_rq_total","value":10},
+		{"name":"cluster.us/payments.v2.upstream_rq_5xx","value":2},
+		{"name":"cluster.us/payments.v2.upstream_cx_active","value":4},
+		{"name":"cluster.us/payments.v2.membership_healthy","value":3}
+	]}`))
+	if len(samples) != 4 {
+		t.Fatalf("samples=%+v", samples)
+	}
+	if samples[0].Key.Dim != "route" || samples[0].Key.Name != "rt/checkout.v2/canary" || samples[0].Kind != MetricCounter {
+		t.Fatalf("route sample=%+v", samples[0])
+	}
+	if samples[1].Key.Name != "us/payments.v2" || samples[1].Key.Metric != "responses_5xx" {
+		t.Fatalf("dotted cluster sample=%+v", samples[1])
+	}
+}
+
+func TestBuildSeriesViewsComputesRatesAndMarksResets(t *testing.T) {
+	base := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
+	series := []Series{{
+		Key: SeriesKey{Dim: "route", Name: "rt/api/0", Metric: "requests_total"}, Kind: string(MetricCounter), Interval: time.Minute,
+		Base: base, Values: []int64{100, 120, 5, 15}, Head: 0, Filled: 4,
+	}}
+	views := BuildSeriesViews(series, 10*time.Minute)
+	if len(views) != 1 || len(views[0].Points) != 4 || views[0].Points[0].Value != nil || views[0].Points[2].Value != nil || views[0].ResetAt == nil {
+		t.Fatalf("views=%+v", views)
+	}
+	if got := *views[0].Points[1].Value; got != 20.0/60.0 {
+		t.Fatalf("rate=%v", got)
+	}
+}
+
+func TestBuildSeriesViewsIgnoresResetOutsideWindow(t *testing.T) {
+	base := time.Date(2026, 7, 23, 12, 0, 0, 0, time.UTC)
+	series := []Series{{
+		Key: SeriesKey{Dim: "cluster", Name: "us/api", Metric: "requests_total"}, Kind: string(MetricCounter), Interval: time.Minute,
+		Base: base, Values: []int64{100, 5, 15, 25}, Head: 0, Filled: 4,
+	}}
+	views := BuildSeriesViews(series, 90*time.Second)
+	if len(views) != 1 || views[0].ResetAt != nil || len(views[0].Points) != 2 {
+		t.Fatalf("views=%+v", views)
 	}
 }
 
@@ -360,12 +473,102 @@ func TestSeriesStoreRingAndCardinality(t *testing.T) {
 		}
 	}
 	series := store.Snapshot()
-	if len(series) != 1 || series[0].Filled != 2 || !reflect.DeepEqual(series[0].Values, []int64{3, 2}) {
+	if len(series) != 1 || series[0].Filled != 2 || !reflect.DeepEqual(series[0].Values, []int64{2, 3}) {
 		t.Fatalf("series=%+v", series)
+	}
+	points := series[0].OrderedPoints()
+	if len(points) != 2 || !points[0].At.Equal(base.Add(2*time.Second)) || !points[1].At.Equal(base.Add(3*time.Second)) {
+		t.Fatalf("points=%+v", points)
+	}
+	if err := store.AddMetric(key, 4, base.Add(4*time.Second), string(MetricCounter)); err == nil {
+		t.Fatal("expected metric kind mutation error")
 	}
 	if err := store.Add(SeriesKey{Name: "another"}, 1, base); err == nil {
 		t.Fatal("expected cardinality limit error")
 	}
+}
+
+func TestSeriesQueryFiltersBeforeCopyingLogicalSamples(t *testing.T) {
+	const cardinality = 5000
+	const maximumStoreHeap = 128 << 20
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	service := New("node-1", fakeAdmin{})
+	service.series = NewSeriesStore(2160, cardinality, 10*time.Second)
+	base := time.Unix(100, 0)
+	for index := range cardinality {
+		key := SeriesKey{Dim: "cluster", Name: fmt.Sprintf("cluster-%04d", index), Metric: "requests_total"}
+		if err := service.series.AddMetric(key, int64(index), base, string(MetricCounter)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	storeHeap := after.HeapAlloc - before.HeapAlloc
+	if storeHeap > maximumStoreHeap {
+		t.Fatalf("maximum-cardinality series store heap = %d bytes, limit = %d", storeHeap, maximumStoreHeap)
+	}
+	t.Logf("maximum-cardinality series store heap=%d bytes", storeHeap)
+
+	series, err := service.Series(context.Background(), SeriesQuery{Dim: "cluster", Name: "cluster-4999", Metric: "requests_total"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 1 || len(series[0].Values) != 1 || series[0].Values[0] != 4999 {
+		t.Fatalf("narrow query copied unexpected series or capacity: %+v", series)
+	}
+	series[0].Values[0] = -1
+	again, err := service.Series(context.Background(), SeriesQuery{Name: "cluster-4999"})
+	if err != nil || len(again) != 1 || again[0].Values[0] != 4999 {
+		t.Fatalf("snapshot was not defensive: series=%+v err=%v", again, err)
+	}
+}
+
+func TestSeriesQueryLimitIsDeterministicBeforeBufferCopy(t *testing.T) {
+	service := New("node-1", fakeAdmin{})
+	service.series = NewSeriesStore(2160, 3, 10*time.Second)
+	for _, name := range []string{"charlie", "alpha", "bravo"} {
+		if err := service.series.Add(SeriesKey{Dim: "cluster", Name: name, Metric: "requests_total"}, 1, time.Unix(100, 0)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	series, err := service.Series(context.Background(), SeriesQuery{Dim: "cluster", Limit: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(series) != 2 || series[0].Key.Name != "alpha" || series[1].Key.Name != "bravo" {
+		t.Fatalf("limited series = %+v", series)
+	}
+}
+
+func TestSeriesSummaryMatchesFullViewAggregationInputs(t *testing.T) {
+	store := NewSeriesStore(4, 1, time.Minute)
+	key := SeriesKey{Dim: "cluster", Name: "api", Metric: "requests_total"}
+	base := time.Date(2026, 7, 24, 0, 0, 0, 0, time.UTC)
+	for index, value := range []int64{100, 120, 5, 25} {
+		if err := store.AddMetric(key, value, base.Add(time.Duration(index)*time.Minute), string(MetricCounter)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	full := BuildSeriesViews(store.Snapshot(), 10*time.Minute)[0]
+	summary := store.SummaryMatching(SeriesQuery{}, 10*time.Minute)[0]
+	fullValue, fullOK := lastSeriesPoint(full)
+	summaryValue, summaryOK := lastSeriesPoint(summary)
+	if fullOK != summaryOK || fullValue != summaryValue || full.ResetAt == nil || summary.ResetAt == nil ||
+		len(summary.Points) > 2 || summary.Points[0].At != full.Points[0].At {
+		t.Fatalf("full=%+v summary=%+v", full, summary)
+	}
+}
+
+func lastSeriesPoint(series SeriesView) (float64, bool) {
+	for index := len(series.Points) - 1; index >= 0; index-- {
+		if series.Points[index].Value != nil {
+			return *series.Points[index].Value, true
+		}
+	}
+	return 0, false
 }
 
 func TestHTTPClientReadOnlyEndpointsAndPrometheus(t *testing.T) {

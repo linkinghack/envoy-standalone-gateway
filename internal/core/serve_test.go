@@ -5,6 +5,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -20,6 +21,17 @@ import (
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/config"
 )
+
+func TestManagementHTTPServerHasBoundedConnections(t *testing.T) {
+	httpServer := newManagementHTTPServer(http.NotFoundHandler())
+	if httpServer.ReadHeaderTimeout != 5*time.Second || httpServer.ReadTimeout != 30*time.Second ||
+		httpServer.WriteTimeout != 2*time.Minute || httpServer.IdleTimeout != 60*time.Second ||
+		httpServer.MaxHeaderBytes != 64<<10 {
+		t.Fatalf("management HTTP limits = header:%s read:%s write:%s idle:%s bytes:%d",
+			httpServer.ReadHeaderTimeout, httpServer.ReadTimeout, httpServer.WriteTimeout,
+			httpServer.IdleTimeout, httpServer.MaxHeaderBytes)
+	}
+}
 
 // discardLog 丢弃日志（测试不断言日志内容时用）。
 func discardLog() *slog.Logger {

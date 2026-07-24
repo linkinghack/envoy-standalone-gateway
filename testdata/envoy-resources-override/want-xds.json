@@ -119,7 +119,8 @@
               "route": {
                 "cluster": "us/app",
                 "timeout": "15s"
-              }
+              },
+              "stat_prefix": "rt/api/0"
             }
           ]
         }
@@ -127,5 +128,5 @@
     }
   },
   "secrets": {},
-  "version": "494b27a57c4a"
+  "version": "e19e393de532"
 }

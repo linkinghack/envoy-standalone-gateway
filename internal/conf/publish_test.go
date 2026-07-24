@@ -34,6 +34,37 @@ func (f *fakeDeliver) Events() (<-chan deliver.Event, func()) {
 	return ch, func() { close(ch) }
 }
 
+type confirmingDeliver struct {
+	events chan deliver.Event
+	status deliver.Status
+	closed chan struct{}
+}
+
+func newConfirmingDeliver() *confirmingDeliver {
+	return &confirmingDeliver{events: make(chan deliver.Event, 2), closed: make(chan struct{})}
+}
+
+func (d *confirmingDeliver) Apply(_ context.Context, input *ir.IR) error {
+	d.status = deliver.Status{Version: input.Version, Phase: deliver.PhaseAwaitingConfirm}
+	return nil
+}
+
+func (d *confirmingDeliver) UpdateEndpoints(context.Context, map[string]*endpointv3.ClusterLoadAssignment) error {
+	return deliver.ErrEndpointsUnsupported
+}
+
+func (d *confirmingDeliver) Status() deliver.Status { return d.status }
+
+func (d *confirmingDeliver) Events() (<-chan deliver.Event, func()) {
+	var once sync.Once
+	return d.events, func() { once.Do(func() { close(d.closed) }) }
+}
+
+func (d *confirmingDeliver) confirm(version string) {
+	d.status = deliver.Status{Version: version, Phase: deliver.PhaseConfirmed}
+	d.events <- deliver.Event{Kind: deliver.EventConfirmed, Version: version}
+}
+
 func TestPublisherPublishAndFailure(t *testing.T) {
 	for _, wantErr := range []error{nil, errors.New("downstream unavailable")} {
 		t.Run(func() string {
@@ -52,7 +83,8 @@ func TestPublisherPublishAndFailure(t *testing.T) {
 			}
 			defer func() { _ = st.Close() }()
 			fd := &fakeDeliver{err: wantErr}
-			res, err := (&Publisher{DataDir: data, Store: st, Deliver: fd, Mode: compile.ModeXDS}).Publish(context.Background(), "test", "initial")
+			metrics := &fakePublishMetrics{}
+			res, err := (&Publisher{DataDir: data, Store: st, Deliver: fd, Mode: compile.ModeXDS, Metrics: metrics}).Publish(context.Background(), "test", "initial")
 			if (err != nil) != (wantErr != nil) {
 				t.Fatalf("Publish err=%v, wantErr=%v", err, wantErr)
 			}
@@ -70,8 +102,34 @@ func TestPublisherPublishAndFailure(t *testing.T) {
 			if v.State != wantState {
 				t.Fatalf("state=%s want %s", v.State, wantState)
 			}
+			wantMetricState := "EFFECTIVE"
+			if wantErr != nil {
+				wantMetricState = "PUBLISH_FAILED"
+			}
+			if len(metrics.states) != 1 || metrics.states[0] != "xds/"+wantMetricState {
+				t.Fatalf("publish metric states = %v", metrics.states)
+			}
+			if (len(metrics.confirmDurations) == 1) != (wantErr == nil) {
+				t.Fatalf("confirm metric durations = %v", metrics.confirmDurations)
+			}
+			if len(metrics.confirmDurations) == 1 && metrics.confirmDurations[0] > time.Minute {
+				t.Fatalf("confirm duration used zero run timestamp: %v", metrics.confirmDurations[0])
+			}
 		})
 	}
+}
+
+type fakePublishMetrics struct {
+	states           []string
+	confirmDurations []time.Duration
+}
+
+func (m *fakePublishMetrics) ObservePublishRun(mode, state string) {
+	m.states = append(m.states, mode+"/"+state)
+}
+
+func (m *fakePublishMetrics) ObservePublishConfirm(_ string, duration time.Duration) {
+	m.confirmDurations = append(m.confirmDurations, duration)
 }
 
 func TestPublisherPublishWithBaseAndConfirm(t *testing.T) {
@@ -184,6 +242,54 @@ func TestPublisherAutoConfirmsFromStateEvent(t *testing.T) {
 	t.Fatalf("run did not auto-confirm: %+v", run)
 }
 
+func TestPublisherAutoConfirmsFromDeliveryACKEvent(t *testing.T) {
+	data := t.TempDir()
+	if err := writeMinimalDraft(data); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(data, "esgw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	admin := &fakeStateAdmin{responses: map[string][]byte{
+		"/server_info":             []byte(`{"version":"1.39","state":"LIVE"}`),
+		"/config_dump?include_eds": []byte(`{"configs":[{"version_info":"old"}]}`),
+		"/clusters?format=json":    []byte(`{"cluster_statuses":[]}`),
+		"/certs":                   []byte(`{"certificates":[]}`),
+	}}
+	stateService := state.New("node-1", admin)
+	delivery := newConfirmingDeliver()
+	pub := &Publisher{DataDir: data, Store: st, Deliver: delivery, Mode: compile.ModeXDS}
+	stop := pub.AttachState(stateService)
+	t.Cleanup(stop)
+	result, err := pub.PublishWithBase(context.Background(), "test", "confirm from ACKs", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery.confirm(result.IRVersion)
+	waitPublishRunState(t, st, result.RunID, "EFFECTIVE")
+	if status := stateService.VersionStatus(context.Background()); status.Observed != result.IRVersion || status.Status != "CONFIRMED" {
+		t.Fatalf("version status = %+v", status)
+	}
+}
+
+func TestPublisherStopJoinsSubscriptions(t *testing.T) {
+	stateService := state.New("node-1", &fakeStateAdmin{})
+	delivery := newConfirmingDeliver()
+	publisher := &Publisher{Deliver: delivery}
+	stop := publisher.AttachState(stateService)
+
+	stop()
+	stop()
+
+	select {
+	case <-delivery.closed:
+	default:
+		t.Fatal("delivery subscription was not cancelled")
+	}
+}
+
 func TestPublisherRechecksTimedOutConfirmation(t *testing.T) {
 	data := t.TempDir()
 	if err := writeMinimalDraft(data); err != nil {
@@ -266,6 +372,37 @@ func TestPublisherBaseHashConflict(t *testing.T) {
 	_, err = pub.PublishWithBase(context.Background(), "test", "conflict", "stale")
 	if !errors.Is(err, ErrDraftChanged) {
 		t.Fatalf("err=%v, want ErrDraftChanged", err)
+	}
+}
+
+func TestPublisherPreviewRejectsEffectiveVersionDrift(t *testing.T) {
+	data := t.TempDir()
+	if err := writeMinimalDraft(data); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(filepath.Join(data, "esgw.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	pub := &Publisher{DataDir: data, Store: st, Deliver: &fakeDeliver{}, Mode: compile.ModeXDS}
+	if _, err := pub.Publish(context.Background(), "alice", "first"); err != nil {
+		t.Fatal(err)
+	}
+	hash, err := DraftHash(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = pub.PublishWithPreview(context.Background(), "bob", "stale preview", hash, 0)
+	if !errors.Is(err, ErrPreviewChanged) {
+		t.Fatalf("err=%v, want ErrPreviewChanged", err)
+	}
+	runs, total, err := st.ListPublishRuns(context.Background(), 10, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 || len(runs) != 1 || runs[0].State != "EFFECTIVE" {
+		t.Fatalf("stale preview created durable state: runs=%+v total=%d", runs, total)
 	}
 }
 

@@ -82,11 +82,97 @@ func Open(path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 func (s *Store) migrate(ctx context.Context) error {
-	const schema = `
+	if err := s.ensureMigrationTable(ctx); err != nil {
+		return err
+	}
+	version, err := s.schemaVersion(ctx)
+	if err != nil {
+		return err
+	}
+	if version > currentSchemaVersion {
+		return fmt.Errorf("database schema version %d is newer than supported version %d", version, currentSchemaVersion)
+	}
+	for _, migration := range schemaMigrations {
+		if migration.version <= version {
+			continue
+		}
+		if err := s.applyMigration(ctx, migration); err != nil {
+			return fmt.Errorf("run sqlite migration %d: %w", migration.version, err)
+		}
+	}
+	if err := s.validateSchema(ctx); err != nil {
+		return fmt.Errorf("validate sqlite schema: %w", err)
+	}
+	return nil
+}
+
+const currentSchemaVersion = 3
+
+type schemaMigration struct {
+	version int
+	apply   func(context.Context, *sql.Tx) error
+}
+
+var schemaMigrations = []schemaMigration{
+	{version: 1, apply: createInitialSchema},
+	{version: 2, apply: addPublishAndAuthColumns},
+	{version: 3, apply: addCertificateSubject},
+}
+
+func (s *Store) ensureMigrationTable(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, `
 CREATE TABLE IF NOT EXISTS schema_migrations (
   version INTEGER PRIMARY KEY,
   applied_at TEXT NOT NULL
-);
+);`); err != nil {
+		return fmt.Errorf("create schema migration table: %w", err)
+	}
+	return nil
+}
+
+func (s *Store) schemaVersion(ctx context.Context) (int, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT version FROM schema_migrations ORDER BY version")
+	if err != nil {
+		return 0, fmt.Errorf("read schema versions: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	version := 0
+	for rows.Next() {
+		var recorded int
+		if err := rows.Scan(&recorded); err != nil {
+			return 0, fmt.Errorf("read schema version: %w", err)
+		}
+		if recorded > currentSchemaVersion {
+			return 0, fmt.Errorf("database schema version %d is newer than supported version %d", recorded, currentSchemaVersion)
+		}
+		if recorded != version+1 {
+			return 0, fmt.Errorf("schema migration history is not contiguous: got version %d after %d", recorded, version)
+		}
+		version = recorded
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("read schema versions: %w", err)
+	}
+	return version, nil
+}
+
+func (s *Store) applyMigration(ctx context.Context, migration schemaMigration) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := migration.apply(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)", migration.version, time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
+		return fmt.Errorf("record migration: %w", err)
+	}
+	return tx.Commit()
+}
+
+func createInitialSchema(ctx context.Context, tx *sql.Tx) error {
+	const schema = `
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
@@ -105,8 +191,6 @@ CREATE TABLE IF NOT EXISTS versions (
 );
 CREATE TABLE IF NOT EXISTS publish_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  version_seq INTEGER,
-  trigger_by TEXT NOT NULL DEFAULT '',
   state TEXT NOT NULL,
   base_hash TEXT NOT NULL DEFAULT '',
   errors_json TEXT NOT NULL DEFAULT '[]',
@@ -121,16 +205,13 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY,
   username TEXT UNIQUE NOT NULL,
   password_hash TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  password_updated_at TEXT NOT NULL DEFAULT ''
+  created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id),
   created_at TEXT NOT NULL,
-  last_active_at TEXT NOT NULL DEFAULT '',
   expires_at TEXT NOT NULL,
-  absolute_expires_at TEXT NOT NULL DEFAULT '',
   ip TEXT,
   user_agent TEXT
 );
@@ -145,53 +226,178 @@ CREATE TABLE IF NOT EXISTS audit_log (
 );
 CREATE TABLE IF NOT EXISTS certificates (
   name TEXT PRIMARY KEY,
-  subject TEXT NOT NULL DEFAULT '',
   sans_json TEXT NOT NULL DEFAULT '[]',
   not_after TEXT,
   updated_at TEXT NOT NULL
 );
 `
-	if _, err := s.db.ExecContext(ctx, schema); err != nil {
-		return fmt.Errorf("run sqlite migration: %w", err)
+	_, err := tx.ExecContext(ctx, schema)
+	return err
+}
+
+func addPublishAndAuthColumns(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		table      string
+		name       string
+		definition string
+	}{
+		{table: "publish_runs", name: "version_seq", definition: "version_seq INTEGER"},
+		{table: "publish_runs", name: "trigger_by", definition: "trigger_by TEXT NOT NULL DEFAULT ''"},
+		{table: "users", name: "password_updated_at", definition: "password_updated_at TEXT NOT NULL DEFAULT ''"},
+		{table: "sessions", name: "last_active_at", definition: "last_active_at TEXT NOT NULL DEFAULT ''"},
+		{table: "sessions", name: "absolute_expires_at", definition: "absolute_expires_at TEXT NOT NULL DEFAULT ''"},
 	}
-	var version int
-	if err := s.db.QueryRowContext(ctx, "SELECT COALESCE(MAX(version), 0) FROM schema_migrations").Scan(&version); err != nil {
-		return fmt.Errorf("read schema version: %w", err)
-	}
-	if version == 0 {
-		if _, err := s.db.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES(1, ?)", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return fmt.Errorf("record schema migration: %w", err)
-		}
-	}
-	// S3's first migration predated version_seq/trigger_by. Keep upgrades
-	// additive so an existing data directory remains usable.
-	for _, alter := range []string{
-		"ALTER TABLE publish_runs ADD COLUMN version_seq INTEGER",
-		"ALTER TABLE publish_runs ADD COLUMN trigger_by TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE users ADD COLUMN password_updated_at TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE sessions ADD COLUMN last_active_at TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE sessions ADD COLUMN absolute_expires_at TEXT NOT NULL DEFAULT ''",
-		"ALTER TABLE certificates ADD COLUMN subject TEXT NOT NULL DEFAULT ''",
-	} {
-		if _, err := s.db.ExecContext(ctx, alter); err != nil && !isDuplicateColumn(err) {
-			return fmt.Errorf("upgrade publish_runs: %w", err)
-		}
-	}
-	if version < 2 {
-		if _, err := s.db.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES(2, ?)", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return fmt.Errorf("record auth schema migration: %w", err)
-		}
-	}
-	if version < 3 {
-		if _, err := s.db.ExecContext(ctx, "INSERT INTO schema_migrations(version, applied_at) VALUES(3, ?)", time.Now().UTC().Format(time.RFC3339Nano)); err != nil {
-			return fmt.Errorf("record certificate schema migration: %w", err)
+	for _, column := range columns {
+		if err := addColumnIfMissing(ctx, tx, column.table, column.name, column.definition); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func isDuplicateColumn(err error) bool {
-	return err != nil && (strings.Contains(err.Error(), "duplicate column") || strings.Contains(err.Error(), "already exists"))
+func addCertificateSubject(ctx context.Context, tx *sql.Tx) error {
+	return addColumnIfMissing(ctx, tx, "certificates", "subject", "subject TEXT NOT NULL DEFAULT ''")
+}
+
+func addColumnIfMissing(ctx context.Context, tx *sql.Tx, table, name, definition string) error {
+	columns, err := tableColumns(ctx, tx, table)
+	if err != nil {
+		return err
+	}
+	if _, ok := columns[name]; ok {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("ALTER TABLE %s ADD COLUMN %s", table, definition)); err != nil {
+		return fmt.Errorf("add %s.%s: %w", table, name, err)
+	}
+	return nil
+}
+
+type contextQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}
+
+type columnInfo struct {
+	dataType     string
+	notNull      bool
+	defaultValue string
+}
+
+func tableColumns(ctx context.Context, querier contextQuerier, table string) (map[string]columnInfo, error) {
+	rows, err := querier.QueryContext(ctx, fmt.Sprintf("PRAGMA table_info(%s)", table))
+	if err != nil {
+		return nil, fmt.Errorf("inspect table %s: %w", table, err)
+	}
+	defer func() { _ = rows.Close() }()
+	columns := make(map[string]columnInfo)
+	for rows.Next() {
+		var columnID int
+		var columnName, columnType string
+		var notNull, primaryKey int
+		var defaultValue sql.NullString
+		if err := rows.Scan(&columnID, &columnName, &columnType, &notNull, &defaultValue, &primaryKey); err != nil {
+			return nil, fmt.Errorf("inspect table %s: %w", table, err)
+		}
+		columns[columnName] = columnInfo{
+			dataType: strings.ToUpper(columnType), notNull: notNull != 0, defaultValue: defaultValue.String,
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("inspect table %s: %w", table, err)
+	}
+	if len(columns) == 0 {
+		return nil, fmt.Errorf("required table %s does not exist", table)
+	}
+	return columns, nil
+}
+
+func (s *Store) validateSchema(ctx context.Context) error {
+	required := map[string][]string{
+		"schema_migrations": {"version", "applied_at"},
+		"settings":          {"key", "value"},
+		"versions":          {"seq", "created_at", "author", "message", "mode", "ir_version", "state", "parent_seq", "rollback_of", "stats_json"},
+		"publish_runs":      {"id", "version_seq", "trigger_by", "state", "base_hash", "errors_json", "diff_json", "created_at", "updated_at"},
+		"users":             {"id", "username", "password_hash", "created_at", "password_updated_at"},
+		"sessions":          {"token", "user_id", "created_at", "last_active_at", "expires_at", "absolute_expires_at", "ip", "user_agent"},
+		"audit_log":         {"id", "ts", "actor", "action", "object", "detail_json", "ip"},
+		"certificates":      {"name", "subject", "sans_json", "not_after", "updated_at"},
+	}
+	for table, names := range required {
+		columns, err := tableColumns(ctx, s.db, table)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if _, ok := columns[name]; !ok {
+				return fmt.Errorf("required column %s.%s does not exist", table, name)
+			}
+		}
+	}
+	expectedColumns := map[string]map[string]columnInfo{
+		"publish_runs": {
+			"version_seq": {dataType: "INTEGER"},
+			"trigger_by":  {dataType: "TEXT", notNull: true, defaultValue: "''"},
+		},
+		"users": {
+			"password_updated_at": {dataType: "TEXT", notNull: true, defaultValue: "''"},
+		},
+		"sessions": {
+			"last_active_at":      {dataType: "TEXT", notNull: true, defaultValue: "''"},
+			"absolute_expires_at": {dataType: "TEXT", notNull: true, defaultValue: "''"},
+		},
+		"certificates": {
+			"subject": {dataType: "TEXT", notNull: true, defaultValue: "''"},
+		},
+	}
+	for table, expected := range expectedColumns {
+		columns, err := tableColumns(ctx, s.db, table)
+		if err != nil {
+			return err
+		}
+		for name, want := range expected {
+			if got := columns[name]; got != want {
+				return fmt.Errorf("column %s.%s definition = %+v, want %+v", table, name, got, want)
+			}
+		}
+	}
+	if err := validateSessionForeignKey(ctx, s.db); err != nil {
+		return err
+	}
+	var indexSQL string
+	if err := s.db.QueryRowContext(ctx, "SELECT sql FROM sqlite_master WHERE type='index' AND name='one_active_publish'").Scan(&indexSQL); err != nil {
+		return fmt.Errorf("required index one_active_publish does not exist: %w", err)
+	}
+	normalizedIndex := strings.ToUpper(strings.Join(strings.Fields(indexSQL), " "))
+	if !strings.Contains(normalizedIndex, "UNIQUE INDEX") ||
+		!strings.Contains(normalizedIndex, "STATE IN ('VALIDATING','VALIDATED','PUBLISHING','CONFIRMING')") ||
+		!strings.Contains(normalizedIndex, "WHERE STATE IN ('VALIDATING','VALIDATED','PUBLISHING','CONFIRMING')") {
+		return fmt.Errorf("index one_active_publish has unexpected definition: %s", indexSQL)
+	}
+	return nil
+}
+
+func validateSessionForeignKey(ctx context.Context, querier contextQuerier) error {
+	rows, err := querier.QueryContext(ctx, "PRAGMA foreign_key_list(sessions)")
+	if err != nil {
+		return fmt.Errorf("inspect sessions foreign keys: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	found := false
+	for rows.Next() {
+		var id, sequence int
+		var table, from, to, onUpdate, onDelete, match string
+		if err := rows.Scan(&id, &sequence, &table, &from, &to, &onUpdate, &onDelete, &match); err != nil {
+			return fmt.Errorf("inspect sessions foreign keys: %w", err)
+		}
+		found = found || table == "users" && from == "user_id" && to == "id"
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("inspect sessions foreign keys: %w", err)
+	}
+	if !found {
+		return errors.New("required sessions.user_id -> users.id foreign key does not exist")
+	}
+	return nil
 }
 
 // GetSetting returns a setting, or (false, nil) when it is absent.
@@ -429,30 +635,44 @@ func (s *Store) TransitionPublish(ctx context.Context, runID, versionSeq int64, 
 
 // GetPublishRun loads a run by id.
 func (s *Store) GetPublishRun(ctx context.Context, id int64) (PublishRun, error) {
-	var r PublishRun
-	var version sql.NullInt64
-	var created, updated string
-	err := s.db.QueryRowContext(ctx, `SELECT id,version_seq,trigger_by,state,base_hash,
-		errors_json,diff_json,created_at,updated_at FROM publish_runs WHERE id=?`, id).Scan(
-		&r.ID, &version, &r.TriggerBy, &r.State, &r.BaseHash, &r.ErrorsJSON, &r.DiffJSON,
-		&created, &updated,
-	)
+	return scanPublishRun(s.db.QueryRowContext(ctx, `SELECT id,version_seq,trigger_by,state,base_hash,
+		errors_json,diff_json,created_at,updated_at FROM publish_runs WHERE id=?`, id))
+}
+
+// GetPublishRunByVersion returns the state-machine execution associated with
+// a published version.
+func (s *Store) GetPublishRunByVersion(ctx context.Context, versionSeq int64) (PublishRun, error) {
+	return scanPublishRun(s.db.QueryRowContext(ctx, `SELECT id,version_seq,trigger_by,state,base_hash,
+		errors_json,diff_json,created_at,updated_at FROM publish_runs WHERE version_seq=?
+		ORDER BY id DESC LIMIT 1`, versionSeq))
+}
+
+// ListPublishRuns returns durable publish executions newest-first and the
+// unpaged total.
+func (s *Store) ListPublishRuns(ctx context.Context, limit, offset int) ([]PublishRun, int, error) {
+	if limit <= 0 || limit > 1000 || offset < 0 {
+		return nil, 0, errors.New("invalid publish run pagination")
+	}
+	var total int
+	if err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM publish_runs").Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id,version_seq,trigger_by,state,base_hash,
+		errors_json,diff_json,created_at,updated_at FROM publish_runs
+		ORDER BY id DESC LIMIT ? OFFSET ?`, limit, offset)
 	if err != nil {
-		return PublishRun{}, err
+		return nil, 0, err
 	}
-	if version.Valid {
-		r.VersionSeq = version.Int64
+	defer func() { _ = rows.Close() }()
+	out := make([]PublishRun, 0, min(limit, total))
+	for rows.Next() {
+		run, err := scanPublishRun(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		out = append(out, run)
 	}
-	var parseErr error
-	r.CreatedAt, parseErr = time.Parse(time.RFC3339Nano, created)
-	if parseErr != nil {
-		return PublishRun{}, parseErr
-	}
-	r.UpdatedAt, parseErr = time.Parse(time.RFC3339Nano, updated)
-	if parseErr != nil {
-		return PublishRun{}, parseErr
-	}
-	return r, nil
+	return out, total, rows.Err()
 }
 
 // ActivePublishRuns returns all non-terminal publish runs.
@@ -467,24 +687,9 @@ func (s *Store) ActivePublishRuns(ctx context.Context) ([]PublishRun, error) {
 	defer func() { _ = rows.Close() }()
 	var out []PublishRun
 	for rows.Next() {
-		var r PublishRun
-		var version sql.NullInt64
-		var created, updated string
-		if err := rows.Scan(&r.ID, &version, &r.TriggerBy, &r.State, &r.BaseHash,
-			&r.ErrorsJSON, &r.DiffJSON, &created, &updated); err != nil {
+		r, err := scanPublishRun(rows)
+		if err != nil {
 			return nil, err
-		}
-		if version.Valid {
-			r.VersionSeq = version.Int64
-		}
-		var parseErr error
-		r.CreatedAt, parseErr = time.Parse(time.RFC3339Nano, created)
-		if parseErr != nil {
-			return nil, parseErr
-		}
-		r.UpdatedAt, parseErr = time.Parse(time.RFC3339Nano, updated)
-		if parseErr != nil {
-			return nil, parseErr
 		}
 		out = append(out, r)
 	}
@@ -492,6 +697,31 @@ func (s *Store) ActivePublishRuns(ctx context.Context) ([]PublishRun, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+type publishRunScanner interface{ Scan(...any) error }
+
+func scanPublishRun(scanner publishRunScanner) (PublishRun, error) {
+	var run PublishRun
+	var version sql.NullInt64
+	var created, updated string
+	if err := scanner.Scan(&run.ID, &version, &run.TriggerBy, &run.State, &run.BaseHash,
+		&run.ErrorsJSON, &run.DiffJSON, &created, &updated); err != nil {
+		return PublishRun{}, err
+	}
+	if version.Valid {
+		run.VersionSeq = version.Int64
+	}
+	var err error
+	run.CreatedAt, err = time.Parse(time.RFC3339Nano, created)
+	if err != nil {
+		return PublishRun{}, fmt.Errorf("parse publish run created_at: %w", err)
+	}
+	run.UpdatedAt, err = time.Parse(time.RFC3339Nano, updated)
+	if err != nil {
+		return PublishRun{}, fmt.Errorf("parse publish run updated_at: %w", err)
+	}
+	return run, nil
 }
 
 func nullSeq(seq int64) any {

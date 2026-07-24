@@ -1,8 +1,10 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -37,6 +39,10 @@ func defaultConfig() *Config {
 			ReadyInterval: protocol.Duration{Duration: 10 * time.Second}, StatsInterval: protocol.Duration{Duration: 10 * time.Second},
 			ClustersInterval: protocol.Duration{Duration: 15 * time.Second}, ConfigInterval: protocol.Duration{Duration: time.Minute},
 			CertsInterval: protocol.Duration{Duration: 5 * time.Minute},
+		},
+		Disco: DiscoConfig{
+			Enabled: DiscoAuto, ResyncInterval: protocol.Duration{Duration: 10 * time.Minute},
+			CacheSyncTimeout: protocol.Duration{Duration: 30 * time.Second},
 		},
 	}
 }
@@ -100,6 +106,11 @@ state:
   clustersInterval: 4s
   configInterval: 5s
   certsInterval: 6s
+disco:
+  enabled: on
+  namespaces: [team-b, team-a, team-b]
+  resyncInterval: 7m
+  cacheSyncTimeout: 20s
 `,
 			want: &Config{
 				DataDir: "/tmp/esgw-data",
@@ -128,6 +139,11 @@ state:
 					ReadyInterval: protocol.Duration{Duration: 2 * time.Second}, StatsInterval: protocol.Duration{Duration: 3 * time.Second},
 					ClustersInterval: protocol.Duration{Duration: 4 * time.Second}, ConfigInterval: protocol.Duration{Duration: 5 * time.Second},
 					CertsInterval: protocol.Duration{Duration: 6 * time.Second},
+				},
+				Disco: DiscoConfig{
+					Enabled: DiscoOn, Namespaces: []string{"team-a", "team-b"},
+					ResyncInterval:   protocol.Duration{Duration: 7 * time.Minute},
+					CacheSyncTimeout: protocol.Duration{Duration: 20 * time.Second},
 				},
 			},
 		},
@@ -296,6 +312,37 @@ deliver:
 			content: "state:\n  statsInterval: -1s\n",
 			wantErr: "state.statsInterval",
 		},
+		{
+			name:    "disco enabled 严格枚举",
+			content: "disco:\n  enabled: maybe\n",
+			wantErr: "disco.enabled",
+		},
+		{
+			name:    "disco namespace 必须是 DNS label",
+			content: "disco:\n  namespaces: [Team_A]\n",
+			wantErr: "invalid Kubernetes namespace",
+		},
+		{
+			name: "disco namespace 数量有上限",
+			content: func() string {
+				namespaces := make([]string, MaxDiscoveryNamespaces+1)
+				for index := range namespaces {
+					namespaces[index] = fmt.Sprintf("team-%02d", index)
+				}
+				return "disco:\n  namespaces: [" + strings.Join(namespaces, ", ") + "]\n"
+			}(),
+			wantErr: "at most 32",
+		},
+		{
+			name:    "disco resync interval 必须为正",
+			content: "disco:\n  resyncInterval: -1s\n",
+			wantErr: "disco.resyncInterval",
+		},
+		{
+			name:    "disco cache sync timeout 必须为正",
+			content: "disco:\n  cacheSyncTimeout: -1s\n",
+			wantErr: "disco.cacheSyncTimeout",
+		},
 	}
 
 	for _, tt := range tests {
@@ -319,7 +366,7 @@ deliver:
 			if err != nil {
 				t.Fatalf("LoadFile() unexpected error: %v", err)
 			}
-			if *got != *tt.want {
+			if !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("LoadFile() = %+v, want %+v", *got, *tt.want)
 			}
 		})

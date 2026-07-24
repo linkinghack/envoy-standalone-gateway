@@ -170,6 +170,10 @@ type SnapshotMeta struct {
 
 // Snapshot atomically copies the current source files into versions/%06d.
 func Snapshot(dataDir string, seq int64, meta SnapshotMeta) (string, error) {
+	return snapshotWithHash(dataDir, seq, meta, "")
+}
+
+func snapshotWithHash(dataDir string, seq int64, meta SnapshotMeta, expectedHash string) (string, error) {
 	if seq <= 0 {
 		return "", errors.New("snapshot sequence must be positive")
 	}
@@ -206,6 +210,15 @@ func Snapshot(dataDir string, seq int64, meta SnapshotMeta) (string, error) {
 		dst := filepath.Join(configOut, rel)
 		if err := copyFile(src, dst); err != nil {
 			return "", err
+		}
+	}
+	if expectedHash != "" {
+		snapshotHash, err := DraftHash(configOut)
+		if err != nil {
+			return "", fmt.Errorf("hash snapshot source: %w", err)
+		}
+		if snapshotHash != expectedHash {
+			return "", fmt.Errorf("%w: want %s, copied %s", ErrDraftChanged, expectedHash, snapshotHash)
 		}
 	}
 	metaBytes, err := json.MarshalIndent(meta, "", "  ")

@@ -15,6 +15,7 @@ tags:
   - name: status
   - name: stats
   - name: certs
+  - name: discovery
   - name: system
 paths:
   /auth/bootstrap:
@@ -228,6 +229,25 @@ paths:
             application/json:
               schema: {$ref: '#/components/schemas/ValidationResult'}
         '400': {$ref: '#/components/responses/BadRequest'}
+  /config/preview:
+    post:
+      operationId: previewConfig
+      tags: [config]
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PreviewRequest'}
+      responses:
+        '200':
+          description: Validation plus source and compiled-resource changes against the effective version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewResult'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /config/compiled:
     get:
       operationId: getCompiledConfig
@@ -274,6 +294,8 @@ paths:
               properties:
                 message: {type: string, maxLength: 500}
                 expectedResourceVersion: {type: string}
+                previewToken: {type: string}
+                envoyValidate: {type: boolean, default: false}
       responses:
         '202':
           description: Publish accepted and awaiting confirmation
@@ -282,6 +304,54 @@ paths:
               schema: {$ref: '#/components/schemas/PublishResult'}
         '409': {$ref: '#/components/responses/Conflict'}
         '422': {$ref: '#/components/responses/ValidationFailed'}
+  /config/publish-runs:
+    get:
+      operationId: listConfigPublishRuns
+      tags: [config]
+      parameters:
+        - {$ref: '#/components/parameters/Limit'}
+        - {$ref: '#/components/parameters/Offset'}
+      responses:
+        '200':
+          description: Durable publish state-machine executions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/PublishRun'}}
+                  total: {type: integer, minimum: 0}
+  /config/publish-runs/{id}:
+    parameters:
+      - {$ref: '#/components/parameters/PublishRunPath'}
+    get:
+      operationId: getConfigPublishRun
+      tags: [config]
+      responses:
+        '200':
+          description: One durable publish execution
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishRun'}
+        '404': {$ref: '#/components/responses/NotFound'}
+  /config/publish-runs/{id}/recheck:
+    parameters:
+      - {$ref: '#/components/parameters/PublishRunPath'}
+    post:
+      operationId: recheckConfigPublishRun
+      tags: [config]
+      parameters:
+        - {$ref: '#/components/parameters/CsrfHeader'}
+      responses:
+        '202':
+          description: Timed-out run returned to data-plane confirmation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PublishRun'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
   /config/status:
     get:
       operationId: getConfigStatus
@@ -367,9 +437,13 @@ paths:
           in: query
           required: true
           schema: {type: integer, format: int64, minimum: 1}
+        - name: view
+          in: query
+          schema: {type: string, enum: [source, resources], default: source}
+        - {$ref: '#/components/parameters/ModeQuery'}
       responses:
         '200':
-          description: Version source diff
+          description: Version source or compiled-resource diff
           content:
             application/json:
               schema: {type: object, additionalProperties: true}
@@ -440,7 +514,12 @@ paths:
         - name: window
           in: query
           schema: {type: string, enum: [5m, 15m, 1h, 6h], default: 15m}
-      responses: {'200': {$ref: '#/components/responses/StatePayload'}}
+      responses:
+        '200':
+          description: Aggregated route/cluster statistics for the selected window
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/StatsOverview'}
   /stats/series:
     get:
       operationId: listStatsSeries
@@ -450,7 +529,19 @@ paths:
         - {name: name, in: query, schema: {type: string}}
         - {name: metric, in: query, schema: {type: string}}
         - {name: window, in: query, schema: {type: string, enum: [5m, 15m, 1h, 6h], default: 15m}}
-      responses: {'200': {$ref: '#/components/responses/StatePayload'}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 200}}
+      responses:
+        '200':
+          description: Ordered metric points with reset boundaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, total, window]
+                properties:
+                  items: {type: array, items: {$ref: '#/components/schemas/SeriesView'}}
+                  total: {type: integer, minimum: 0}
+                  window: {type: string}
   /certs:
     get:
       operationId: listCertificates
@@ -506,6 +597,49 @@ paths:
         '204': {description: Certificate deleted}
         '404': {$ref: '#/components/responses/NotFound'}
         '409': {$ref: '#/components/responses/Conflict'}
+  /disco/environment:
+    get:
+      operationId: getDiscoveryEnvironment
+      tags: [discovery]
+      responses:
+        '200':
+          description: Environment discovery status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DiscoveryEnvironment'}
+  /disco/k8s/services:
+    get:
+      operationId: listKubernetesServices
+      tags: [discovery]
+      parameters:
+        - {name: namespace, in: query, schema: {type: string, maxLength: 63}}
+        - {name: q, in: query, schema: {type: string, maxLength: 253}}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+      responses:
+        '200':
+          description: Stable Kubernetes Service candidates from the local discovery cache
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KubernetesServiceList'}
+        '400': {$ref: '#/components/responses/BadRequest'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /disco/k8s/services/{namespace}/{name}:
+    parameters:
+      - {name: namespace, in: path, required: true, schema: {type: string, minLength: 1, maxLength: 63}}
+      - {$ref: '#/components/parameters/NamePath'}
+    get:
+      operationId: getKubernetesService
+      tags: [discovery]
+      responses:
+        '200':
+          description: Kubernetes Service ports and current ready endpoint snapshots
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/KubernetesServiceDetail'}
+        '404': {$ref: '#/components/responses/NotFound'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '503': {$ref: '#/components/responses/Unavailable'}
   /system/info:
     get:
       operationId: getSystemInfo
@@ -593,6 +727,11 @@ components:
       in: path
       required: true
       schema: {type: integer, format: int64, minimum: 1}
+    PublishRunPath:
+      name: id
+      in: path
+      required: true
+      schema: {type: integer, format: int64, minimum: 1}
     ModeQuery:
       name: mode
       in: query
@@ -616,7 +755,7 @@ components:
           properties:
             code:
               type: string
-              enum: [INVALID_ARGUMENT, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, NO_CHANGES, VALIDATION_FAILED, RATE_LIMITED, INTERNAL, BAD_GATEWAY]
+              enum: [INVALID_ARGUMENT, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, NO_CHANGES, VALIDATION_FAILED, RATE_LIMITED, DISCOVERY_DISABLED, DISCOVERY_DEGRADED, DISCOVERY_CAPACITY_EXCEEDED, UNAVAILABLE, INTERNAL, BAD_GATEWAY]
             message: {type: string}
             details:
               type: array
@@ -711,11 +850,76 @@ components:
         mode: {type: string, enum: [xds, static]}
         irVersion: {type: string, nullable: true}
         results: {type: array, items: {$ref: '#/components/schemas/Diagnostic'}}
+    PreviewRequest:
+      type: object
+      required: [expectedResourceVersion]
+      properties:
+        expectedResourceVersion: {type: string, minLength: 1}
+        mode: {type: string, enum: [xds, static]}
+        envoyValidate: {type: boolean, default: false}
+    FileDiff:
+      type: object
+      required: [path, status]
+      properties:
+        path: {type: string}
+        status: {type: string, enum: [added, removed, changed, unchanged]}
+        patch: {type: string}
+    SourceDiff:
+      type: object
+      required: [from, to, files]
+      properties:
+        from: {type: integer, format: int64, minimum: 0}
+        to: {type: integer, format: int64, minimum: 0}
+        files: {type: array, items: {$ref: '#/components/schemas/FileDiff'}}
+    ResourceChange:
+      type: object
+      required: [kind, name, status]
+      properties:
+        kind: {type: string, enum: [listener, cluster, route, endpoints, secret, bootstrap]}
+        name: {type: string}
+        status: {type: string, enum: [added, removed, changed]}
+        before: {type: object, additionalProperties: true}
+        after: {type: object, additionalProperties: true}
+    ResourceDiff:
+      type: object
+      required: [changes]
+      properties:
+        fromVersion: {type: string}
+        toVersion: {type: string}
+        changes: {type: array, items: {$ref: '#/components/schemas/ResourceChange'}}
+    ResourceCounts:
+      type: object
+      required: [listeners, clusters, routes, endpoints, secrets]
+      properties:
+        listeners: {type: integer, minimum: 0}
+        clusters: {type: integer, minimum: 0}
+        routes: {type: integer, minimum: 0}
+        endpoints: {type: integer, minimum: 0}
+        secrets: {type: integer, minimum: 0}
+    PreviewResult:
+      type: object
+      required: [ok, mode, draftResourceVersion, previewToken, diagnostics, sourceDiff, resourceDiff, target]
+      properties:
+        ok: {type: boolean}
+        mode: {type: string, enum: [xds, static]}
+        draftResourceVersion: {type: string}
+        effectiveVersionId: {type: integer, format: int64, minimum: 1, nullable: true}
+        previewToken: {type: string}
+        diagnostics: {type: array, items: {$ref: '#/components/schemas/Diagnostic'}}
+        sourceDiff: {$ref: '#/components/schemas/SourceDiff'}
+        resourceDiff: {$ref: '#/components/schemas/ResourceDiff'}
+        target:
+          type: object
+          required: [irVersion, counts]
+          properties:
+            irVersion: {type: string, nullable: true}
+            counts: {$ref: '#/components/schemas/ResourceCounts'}
     PublishResult:
       type: object
-      required: [version, delivery]
+      required: [version, run, delivery]
       properties:
         version: {$ref: '#/components/schemas/Version'}
+        run: {$ref: '#/components/schemas/PublishRun'}
         delivery:
           type: object
           required: [mode, state]
@@ -735,6 +939,77 @@ components:
         state: {type: string}
         parentId: {type: integer, format: int64}
         rollbackOf: {type: integer, format: int64}
+        publishRun: {$ref: '#/components/schemas/PublishRun'}
+    PublishRun:
+      type: object
+      required: [id, triggerBy, state, baseResourceVersion, diagnostics, diff, createdAt, updatedAt]
+      properties:
+        id: {type: integer, format: int64}
+        versionId: {type: integer, format: int64, minimum: 1, nullable: true}
+        triggerBy: {type: string}
+        state: {type: string, enum: [VALIDATING, VALIDATED, VALIDATE_FAILED, PUBLISHING, PUBLISH_FAILED, CONFIRMING, EFFECTIVE, TIMEOUT]}
+        baseResourceVersion: {type: string}
+        diagnostics: {type: array, items: {$ref: '#/components/schemas/Diagnostic'}}
+        diff: {type: object, additionalProperties: true}
+        createdAt: {type: string, format: date-time}
+        updatedAt: {type: string, format: date-time}
+    MetricPoint:
+      type: object
+      required: [at, value]
+      properties:
+        at: {type: string, format: date-time}
+        value: {type: number, format: double, nullable: true}
+    SeriesView:
+      type: object
+      required: [key, kind, points]
+      properties:
+        key:
+          type: object
+          required: [dim, name, metric]
+          properties:
+            dim: {type: string, enum: [route, cluster, listener]}
+            name: {type: string}
+            metric: {type: string}
+        kind: {type: string, enum: [counter, gauge]}
+        points: {type: array, items: {$ref: '#/components/schemas/MetricPoint'}}
+        resetAt: {type: string, format: date-time, nullable: true}
+    StatsOverview:
+      type: object
+      required: [window, stale, series, byDimension, requestsRate, status, latency, connections, health, circuit, reset]
+      properties:
+        window: {type: string}
+        collectedAt: {type: string, format: date-time}
+        startedAt: {type: string, format: date-time}
+        stale: {type: boolean}
+        series: {type: integer, minimum: 0}
+        byDimension: {type: object, additionalProperties: {type: integer}}
+        requestsRate: {type: number, format: double}
+        successRate: {type: number, format: double, nullable: true}
+        status: {type: object, additionalProperties: {type: number, format: double}}
+        latency:
+          type: object
+          description: Worst observed Envoy interval quantile in milliseconds for the selected traffic dimension
+          required: [p50, p90, p99]
+          properties:
+            p50: {type: number, format: double}
+            p90: {type: number, format: double}
+            p99: {type: number, format: double}
+        connections: {type: integer, format: int64}
+        health:
+          type: object
+          required: [total, healthy, degraded]
+          properties:
+            total: {type: integer, format: int64}
+            healthy: {type: integer, format: int64}
+            degraded: {type: integer, format: int64}
+            healthyRate: {type: number, format: double, nullable: true}
+        circuit:
+          type: object
+          required: [remainingRequests, remainingConnections]
+          properties:
+            remainingRequests: {type: integer, format: int64}
+            remainingConnections: {type: integer, format: int64}
+        reset: {type: boolean}
     Certificate:
       type: object
       required: [name, sans, updatedAt, certificatePem, references]
@@ -753,6 +1028,63 @@ components:
         name: {type: string}
         certificatePem: {type: string}
         privateKeyPem: {type: string, format: password, writeOnly: true}
+    DiscoveryEnvironment:
+      type: object
+      required: [state, kubernetes, namespaces, observedAt, stale]
+      properties:
+        state: {type: string, enum: [disabled, degraded, active]}
+        kubernetes: {type: boolean}
+        reasonCode: {type: string, enum: [NOT_IN_CLUSTER, EXPLICITLY_OFF, CACHE_NOT_READY, CACHE_CAPACITY_EXCEEDED, API_UNAVAILABLE, PERMISSION_DENIED]}
+        message: {type: string}
+        namespaces: {type: array, items: {type: string}}
+        observedAt: {type: string, format: date-time}
+        stale: {type: boolean}
+    KubernetesServicePort:
+      type: object
+      required: [port, protocol]
+      properties:
+        name: {type: string}
+        port: {type: integer, format: int32, minimum: 1, maximum: 65535}
+        targetPort: {type: string}
+        protocol: {type: string, enum: [TCP, UDP, SCTP]}
+    KubernetesServiceCandidate:
+      type: object
+      required: [namespace, name, ports, readyEndpoints]
+      properties:
+        namespace: {type: string}
+        name: {type: string}
+        ports: {type: array, items: {$ref: '#/components/schemas/KubernetesServicePort'}}
+        portsTruncated: {type: boolean}
+        readyEndpoints: {type: integer, minimum: 0}
+        readyEndpointsTruncated: {type: boolean}
+    KubernetesServiceList:
+      type: object
+      required: [items, total]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/KubernetesServiceCandidate'}}
+        total: {type: integer, minimum: 0}
+    KubernetesEndpoint:
+      type: object
+      required: [address, port]
+      properties:
+        address: {type: string}
+        port: {type: integer, format: int32, minimum: 1, maximum: 65535}
+    KubernetesEndpointSnapshot:
+      type: object
+      required: [port, endpoints]
+      properties:
+        port: {$ref: '#/components/schemas/KubernetesServicePort'}
+        endpoints: {type: array, items: {$ref: '#/components/schemas/KubernetesEndpoint'}}
+    KubernetesServiceDetail:
+      type: object
+      required: [namespace, name, headless, snapshots]
+      properties:
+        namespace: {type: string}
+        name: {type: string}
+        headless: {type: boolean}
+        snapshots: {type: array, items: {$ref: '#/components/schemas/KubernetesEndpointSnapshot'}}
+        portsTruncated: {type: boolean}
+        endpointsTruncated: {type: boolean}
   responses:
     Session:
       description: Authenticated session
@@ -794,3 +1126,4 @@ components:
     Error422: {description: Configuration validation failed, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Error429: {description: Login rate limited, headers: {Retry-After: {schema: {type: integer}}}, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
     Error502: {description: Envoy admin unavailable, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}
+    Unavailable: {description: Capability is temporarily unavailable, content: {application/json: {schema: {$ref: '#/components/schemas/Error'}}}}

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"runtime"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/state"
@@ -18,6 +19,14 @@ import (
 type StateReader interface {
 	CurrentState(context.Context, bool) (*state.DataPlaneState, error)
 	Series(context.Context, state.SeriesQuery) ([]state.Series, error)
+}
+
+type semanticStatsReader interface {
+	QuerySeries(context.Context, state.SeriesQuery, time.Duration) ([]state.SeriesView, error)
+}
+
+type semanticStatsSummaryReader interface {
+	QuerySeriesSummary(context.Context, state.SeriesQuery, time.Duration) ([]state.SeriesView, error)
 }
 
 // StateAPI adapts normalized data-plane state and metrics to HTTP.
@@ -108,16 +117,23 @@ func (a *StateAPI) statsOverview(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	series, err := a.series(r.Context(), state.SeriesQuery{}, window)
+	var series []state.SeriesView
+	var err error
+	if reader, ok := a.State.(semanticStatsSummaryReader); ok {
+		series, err = reader.QuerySeriesSummary(r.Context(), state.SeriesQuery{}, window)
+	} else {
+		series, err = a.semanticSeries(r.Context(), state.SeriesQuery{}, window)
+	}
 	if err != nil {
 		writeStateInternalError(w, err)
 		return
 	}
-	byDimension := map[string]int{}
-	for _, item := range series {
-		byDimension[item.Key.Dim]++
+	current, err := a.State.CurrentState(r.Context(), false)
+	if err != nil {
+		writeStateInternalError(w, err)
+		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"window": window.String(), "series": len(series), "byDimension": byDimension})
+	writeJSON(w, http.StatusOK, aggregateStats(series, window, current))
 }
 
 func (a *StateAPI) statsSeries(w http.ResponseWriter, r *http.Request) {
@@ -130,14 +146,31 @@ func (a *StateAPI) statsSeries(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "dimension must be route or cluster")
 		return
 	}
-	series, err := a.series(r.Context(), state.SeriesQuery{
-		Dim: dimension, Name: r.URL.Query().Get("name"), Metric: r.URL.Query().Get("metric"),
+	limit, ok := parseSeriesLimit(w, r)
+	if !ok {
+		return
+	}
+	series, err := a.semanticSeries(r.Context(), state.SeriesQuery{
+		Dim: dimension, Name: r.URL.Query().Get("name"), Metric: r.URL.Query().Get("metric"), Limit: limit,
 	}, window)
 	if err != nil {
 		writeStateInternalError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": series, "total": len(series), "window": window.String()})
+}
+
+func parseSeriesLimit(w http.ResponseWriter, r *http.Request) (int, bool) {
+	raw := r.URL.Query().Get("limit")
+	if raw == "" {
+		return 200, true
+	}
+	limit, err := strconv.Atoi(raw)
+	if err != nil || limit < 1 || limit > 200 {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "limit must be between 1 and 200")
+		return 0, false
+	}
+	return limit, true
 }
 
 func (a *StateAPI) systemInfo(w http.ResponseWriter, r *http.Request) {
@@ -203,10 +236,140 @@ func (a *StateAPI) series(ctx context.Context, query state.SeriesQuery, window t
 		series[index] = trimSeries(series[index], window)
 	}
 	sort.Slice(series, func(i, j int) bool {
-		left, right := series[i].Key, series[j].Key
-		return fmt.Sprintf("%s\x00%s\x00%s", left.Dim, left.Name, left.Metric) < fmt.Sprintf("%s\x00%s\x00%s", right.Dim, right.Name, right.Metric)
+		return seriesKeyLess(series[i].Key, series[j].Key)
 	})
 	return series, nil
+}
+
+func (a *StateAPI) semanticSeries(ctx context.Context, query state.SeriesQuery, window time.Duration) ([]state.SeriesView, error) {
+	if reader, ok := a.State.(semanticStatsReader); ok {
+		views, err := reader.QuerySeries(ctx, query, window)
+		if err != nil {
+			return nil, err
+		}
+		sort.Slice(views, func(i, j int) bool { return seriesKeyLess(views[i].Key, views[j].Key) })
+		return views, nil
+	}
+	series, err := a.series(ctx, query, window)
+	if err != nil {
+		return nil, err
+	}
+	views := state.BuildSeriesViews(series, window)
+	sort.Slice(views, func(i, j int) bool { return seriesKeyLess(views[i].Key, views[j].Key) })
+	return views, nil
+}
+
+func seriesKeyLess(left, right state.SeriesKey) bool {
+	return fmt.Sprintf("%s\x00%s\x00%s", left.Dim, left.Name, left.Metric) < fmt.Sprintf("%s\x00%s\x00%s", right.Dim, right.Name, right.Metric)
+}
+
+func aggregateStats(series []state.SeriesView, window time.Duration, current *state.DataPlaneState) state.StatsOverview {
+	byDimension := map[string]int{}
+	trafficDimension := "cluster"
+	for _, item := range series {
+		byDimension[item.Key.Dim]++
+		if item.Key.Dim == "route" && item.Key.Metric == "requests_total" {
+			trafficDimension = "route"
+		}
+	}
+	status := map[string]float64{"2xx": 0, "3xx": 0, "4xx": 0, "5xx": 0}
+	latency := map[string]float64{"p50": 0, "p90": 0, "p99": 0}
+	var requests, connections, membersTotal, membersHealthy, membersDegraded float64
+	var remainingRequests, remainingConnections float64
+	reset := false
+	var startedAt time.Time
+	for _, item := range series {
+		if item.ResetAt != nil {
+			reset = true
+		}
+		if len(item.Points) > 0 && (startedAt.IsZero() || item.Points[0].At.Before(startedAt)) {
+			startedAt = item.Points[0].At
+		}
+		value, ok := lastPoint(item)
+		if !ok {
+			continue
+		}
+		traffic := item.Key.Dim == trafficDimension
+		switch item.Key.Metric {
+		case "requests_total":
+			if traffic {
+				requests += value
+			}
+		case "responses_2xx":
+			if traffic {
+				status["2xx"] += value
+			}
+		case "responses_3xx":
+			if traffic {
+				status["3xx"] += value
+			}
+		case "responses_4xx":
+			if traffic {
+				status["4xx"] += value
+			}
+		case "responses_5xx":
+			if traffic {
+				status["5xx"] += value
+			}
+		case "latency_ms.p50":
+			if traffic && value > latency["p50"] {
+				latency["p50"] = value
+			}
+		case "latency_ms.p90":
+			if traffic && value > latency["p90"] {
+				latency["p90"] = value
+			}
+		case "latency_ms.p99":
+			if traffic && value > latency["p99"] {
+				latency["p99"] = value
+			}
+		case "connections_active":
+			if item.Key.Dim == "cluster" {
+				connections += value
+			}
+		case "members_total":
+			membersTotal += value
+		case "members_healthy":
+			membersHealthy += value
+		case "members_degraded":
+			membersDegraded += value
+		case "circuit_remaining_requests":
+			remainingRequests += value
+		case "circuit_remaining_connections":
+			remainingConnections += value
+		}
+	}
+	var successRate *float64
+	totalResponses := status["2xx"] + status["3xx"] + status["4xx"] + status["5xx"]
+	if totalResponses > 0 {
+		value := 1 - status["5xx"]/totalResponses
+		successRate = &value
+	}
+	var healthyRate *float64
+	if membersTotal > 0 {
+		value := membersHealthy / membersTotal
+		healthyRate = &value
+	}
+	collectedAt, stale := time.Time{}, true
+	if current != nil {
+		collectedAt, stale = current.CollectedAt, current.Stale
+	}
+	return state.StatsOverview{
+		Window: window.String(), CollectedAt: collectedAt, StartedAt: startedAt, Stale: stale,
+		Series: len(series), ByDimension: byDimension, RequestsRate: requests, SuccessRate: successRate,
+		Status: status, Latency: latency, Connections: int64(connections),
+		Health:  state.StatsHealth{Total: int64(membersTotal), Healthy: int64(membersHealthy), Degraded: int64(membersDegraded), HealthyRate: healthyRate},
+		Circuit: state.StatsCircuit{RemainingRequests: int64(remainingRequests), RemainingConnections: int64(remainingConnections)}, Reset: reset,
+	}
+}
+
+func lastPoint(series state.SeriesView) (float64, bool) {
+	for index := len(series.Points) - 1; index >= 0; index-- {
+		if series.Points[index].Value != nil {
+			return *series.Points[index].Value, true
+		}
+	}
+	return 0, false
 }
 
 func trimSeries(item state.Series, window time.Duration) state.Series {

@@ -1,6 +1,10 @@
 package compile
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/linkinghack/envoy-standalone-gateway/internal/protocol"
+)
 
 // 资源命名规约（编译层 §5，硬约束）：
 // lis/<listener>、rc/<listener>、vh/<route>、us/<upstream>、
@@ -17,6 +21,17 @@ func routeConfigName(listener string) string { return "rc/" + listener }
 
 // virtualHostName 返回 VirtualHost 名（每 Route 对象一个）。
 func virtualHostName(route string) string { return "vh/" + route }
+
+// routeStatPrefix is the Envoy route-level metric namespace. Named rules use
+// their stable protocol name; unnamed rules use their ordered index so the
+// generated config remains deterministic without inventing user data.
+func routeStatPrefix(route string, rule protocol.Rule, index int) string {
+	ruleName := rule.Name
+	if ruleName == "" {
+		ruleName = strconv.Itoa(index)
+	}
+	return "rt/" + route + "/" + ruleName
+}
 
 // clusterResourceName 返回 Cluster 资源名。
 func clusterResourceName(upstream string) string { return "us/" + upstream }

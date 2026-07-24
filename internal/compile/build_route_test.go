@@ -110,6 +110,27 @@ func TestRuleMatch(t *testing.T) {
 	}
 }
 
+func TestRouteStatPrefixUsesStableRuleIdentity(t *testing.T) {
+	cs := singleRuleCS(protocol.Rule{
+		Name:     "checkout.v2",
+		Match:    protocol.RuleMatch{Path: &protocol.PathMatch{Prefix: "/checkout"}},
+		Backends: []protocol.BackendRef{{Upstream: "app"}},
+	})
+	cs.Routes[0].Spec.Rules = append(cs.Routes[0].Spec.Rules, protocol.Rule{
+		Match:    protocol.RuleMatch{Path: &protocol.PathMatch{Prefix: "/fallback"}},
+		Backends: []protocol.BackendRef{{Upstream: "app"}},
+	})
+	res, errs := buildCS(t, cs)
+	assertNoErrs(t, errs)
+	routes := findRouteConfig(t, res, "rc/web").GetVirtualHosts()[0].GetRoutes()
+	if got := routes[0].GetStatPrefix(); got != "rt/r1/checkout.v2" {
+		t.Fatalf("named route stat_prefix = %q", got)
+	}
+	if got := routes[1].GetStatPrefix(); got != "rt/r1/1" {
+		t.Fatalf("indexed route stat_prefix = %q", got)
+	}
+}
+
 // TestRuleActions 覆盖动作三选一：backends（单/加权）、redirect、directResponse。
 func TestRuleActions(t *testing.T) {
 	t.Run("single backend without weight", func(t *testing.T) {

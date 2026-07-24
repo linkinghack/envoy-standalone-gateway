@@ -170,7 +170,11 @@ func commitValidated(path string, content []byte, dataDir string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	checkDir, err := os.MkdirTemp("", "esgw-draft-check-*")
+	tmpDir := filepath.Join(dataDir, "tmp")
+	if err := os.MkdirAll(tmpDir, 0o700); err != nil {
+		return err
+	}
+	checkDir, err := os.MkdirTemp(tmpDir, "draft-check-*")
 	if err != nil {
 		return err
 	}

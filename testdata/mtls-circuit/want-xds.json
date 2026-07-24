@@ -171,7 +171,8 @@
               "route": {
                 "cluster": "us/app",
                 "timeout": "15s"
-              }
+              },
+              "stat_prefix": "rt/protected/0"
             }
           ]
         }
@@ -199,5 +200,5 @@
       }
     }
   },
-  "version": "f3f9827a22c0"
+  "version": "e6de9e33d021"
 }

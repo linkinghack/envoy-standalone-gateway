@@ -338,7 +338,8 @@
               },
               "redirect": {
                 "scheme_redirect": "https"
-              }
+              },
+              "stat_prefix": "rt/http-redirect/0"
             }
           ]
         }
@@ -360,7 +361,8 @@
               "route": {
                 "cluster": "us/blog-app",
                 "timeout": "15s"
-              }
+              },
+              "stat_prefix": "rt/blog/0"
             }
           ]
         },
@@ -377,7 +379,8 @@
               "route": {
                 "cluster": "us/www-app",
                 "timeout": "15s"
-              }
+              },
+              "stat_prefix": "rt/www/0"
             }
           ]
         }
@@ -408,5 +411,5 @@
       }
     }
   },
-  "version": "1b33a7f7cdd9"
+  "version": "6628be0ddc4a"
 }

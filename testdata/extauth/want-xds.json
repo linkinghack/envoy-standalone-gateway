@@ -283,6 +283,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/grpc-api/0",
               "typed_per_filter_config": {
                 "envoy.filters.http.ext_authz": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute",
@@ -311,6 +312,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/http-api/public",
               "typed_per_filter_config": {
                 "envoy.filters.http.ext_authz": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute",
@@ -326,6 +328,7 @@
                 "cluster": "us/app",
                 "timeout": "15s"
               },
+              "stat_prefix": "rt/http-api/protected",
               "typed_per_filter_config": {
                 "envoy.filters.http.ext_authz": {
                   "@type": "type.googleapis.com/envoy.extensions.filters.http.ext_authz.v3.ExtAuthzPerRoute",
@@ -339,5 +342,5 @@
     }
   },
   "secrets": {},
-  "version": "6597c74e221a"
+  "version": "122860d8e36c"
 }
