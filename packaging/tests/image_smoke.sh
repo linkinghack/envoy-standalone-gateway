@@ -17,8 +17,10 @@ trap cleanup EXIT
 
 CGO_ENABLED=0 make -C "$root" build >/dev/null
 install -d -m 0750 "$tmp/rootfs/etc/esgw" "$tmp/rootfs/run/esgw"
-install -d -m 0700 "$tmp/rootfs/var/lib/esgw/config.d" "$tmp/rootfs/var/lib/esgw/envoy" "$tmp/rootfs/var/lib/esgw/run"
+install -d -m 0700 "$tmp/rootfs/var/lib/esgw" "$tmp/rootfs/var/lib/esgw/config.d" "$tmp/rootfs/var/lib/esgw/envoy" "$tmp/rootfs/var/lib/esgw/run"
+install -d -m 0755 "$tmp/rootfs/usr/share/esgw" "$tmp/rootfs/usr/share/esgw/examples"
 install -m 0755 "$root/bin/esgw" "$tmp/esgw"
+install -m 0644 "$root/packaging/examples/quickstart-gateway.yaml" "$tmp/quickstart-gateway.yaml"
 
 build_image() {
 	local dockerfile=$1 image=$2 config=$3
@@ -49,4 +51,5 @@ for container in "$management" "$all_in_one"; do
 done
 
 "$docker_bin" exec "$all_in_one" /usr/local/bin/envoy --version | grep -q '1.39.0'
-echo "container images: non-root metadata and readiness probes ok"
+"$docker_bin" exec "$all_in_one" /bin/sh -c 'test -r /usr/share/esgw/examples/quickstart-gateway.yaml'
+echo "container images: non-root metadata, readiness probes and quickstart example ok"

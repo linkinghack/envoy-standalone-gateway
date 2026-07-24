@@ -17,19 +17,47 @@ chmod 0755 "$fixture/systemctl" "$fixture/systemd-tmpfiles"
 DESTDIR="$stage" "$root/packaging/scripts/install.sh" "$fixture/esgw-v1" >/dev/null
 test -x "$stage/usr/local/bin/esgw"
 test "$(stat -c %a "$stage/var/lib/esgw")" = 700
+test "$(stat -c %a "$stage/var/backups/esgw")" = 700
 test "$(stat -c %a "$stage/etc/esgw/esgw.yaml")" = 640
 grep -q '^KillMode=process$' "$stage/usr/lib/systemd/system/esgw.service"
 grep -q '^ProtectSystem=strict$' "$stage/usr/lib/systemd/system/esgw.service"
 
 printf '\n# operator change\n' >>"$stage/etc/esgw/esgw.yaml"
+mkdir -p "$stage/var/lib/esgw/certs/api" "$stage/var/lib/esgw/versions/000007/config"
+printf 'old sqlite bytes\n' >"$stage/var/lib/esgw/esgw.db"
+printf 'old private key\n' >"$stage/var/lib/esgw/certs/api/tls.key"
+printf 'old version source\n' >"$stage/var/lib/esgw/versions/000007/config/gateway.yaml"
 DESTDIR="$stage" "$root/packaging/scripts/install.sh" "$fixture/esgw-v1" >/dev/null
 grep -q 'operator change' "$stage/etc/esgw/esgw.yaml"
-DESTDIR="$stage" "$root/packaging/scripts/upgrade.sh" "$fixture/esgw-v2" >/dev/null
+upgrade_output=$(DESTDIR="$stage" "$root/packaging/scripts/upgrade.sh" "$fixture/esgw-v2")
 grep -q 'operator change' "$stage/etc/esgw/esgw.yaml"
 previous=$(find "$stage/usr/local/bin" -maxdepth 1 -name 'esgw.previous.*' -type f)
 test -n "$previous"
 grep -q 'first' "$previous"
 grep -q 'second' "$stage/usr/local/bin/esgw"
+backup_dir=$(printf '%s\n' "$upgrade_output" | sed -n 's/^esgw upgraded; rollback snapshot: //p')
+test -d "$backup_dir"
+test "$(stat -c %a "$backup_dir")" = 700
+test "$(stat -c %a "$backup_dir/state.tar")" = 600
+cp -R "$backup_dir" "$fixture/untrusted-snapshot"
+if DESTDIR="$stage" "$root/packaging/scripts/rollback.sh" "$fixture/untrusted-snapshot" >"$fixture/unsafe.out" 2>&1; then
+	echo "rollback accepted a snapshot outside the managed backup root" >&2
+	exit 1
+fi
+grep -q 'must be under' "$fixture/unsafe.out"
+printf '# incompatible operator change\n' >"$stage/etc/esgw/esgw.yaml"
+printf 'migrated sqlite bytes\n' >"$stage/var/lib/esgw/esgw.db"
+printf 'rotated private key\n' >"$stage/var/lib/esgw/certs/api/tls.key"
+printf 'new version source\n' >"$stage/var/lib/esgw/versions/000007/config/gateway.yaml"
+DESTDIR="$stage" "$root/packaging/scripts/rollback.sh" "$backup_dir" >/dev/null
+grep -q 'first' "$stage/usr/local/bin/esgw"
+grep -q 'operator change' "$stage/etc/esgw/esgw.yaml"
+grep -q 'old sqlite bytes' "$stage/var/lib/esgw/esgw.db"
+grep -q 'old private key' "$stage/var/lib/esgw/certs/api/tls.key"
+grep -q 'old version source' "$stage/var/lib/esgw/versions/000007/config/gateway.yaml"
+failed=$(find "$stage/usr/local/bin" -maxdepth 1 -name 'esgw.failed.*' -type f)
+test -n "$failed"
+grep -q 'second' "$failed"
 
 DESTDIR="$stage" "$root/packaging/scripts/uninstall.sh" >/dev/null
 test ! -e "$stage/usr/local/bin/esgw"

@@ -3,7 +3,7 @@ services:
     build:
       context: ../..
       dockerfile: packaging/docker/Dockerfile.all-in-one
-    image: esgw-all-in-one:local
+    image: ${ESGW_QUICKSTART_IMAGE:-esgw-all-in-one:local}
     entrypoint: ["/bin/sh", "-c"]
     command: ["test -e /var/lib/esgw/config.d/gateway.yaml || cp /usr/share/esgw/examples/quickstart-gateway.yaml /var/lib/esgw/config.d/gateway.yaml"]
     volumes:
@@ -11,7 +11,7 @@ services:
     restart: "no"
 
   gateway:
-    image: esgw-all-in-one:local
+    image: ${ESGW_QUICKSTART_IMAGE:-esgw-all-in-one:local}
     environment:
       ESGW_INITIAL_ADMIN_PASSWORD: ${ESGW_INITIAL_ADMIN_PASSWORD:-}
     depends_on:
@@ -20,8 +20,8 @@ services:
       backend:
         condition: service_started
     ports:
-      - "127.0.0.1:8080:8080"
-      - "10080:10080"
+      - "${ESGW_QUICKSTART_API_ADDRESS:-127.0.0.1:8080}:8080"
+      - "${ESGW_QUICKSTART_GATEWAY_ADDRESS:-10080}:10080"
     volumes:
       - esgw-data:/var/lib/esgw
     restart: unless-stopped

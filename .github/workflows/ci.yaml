@@ -85,6 +85,24 @@ jobs:
       - name: P1 static and ADS traffic matrix
         run: make e2e-p1-xds
 
+  e2e-s10-static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cd web && npm ci
+      - run: cd web && npx playwright install --with-deps chromium
+      - name: S10 no-mount publish, rollback, stats and console e2e
+        run: make e2e-static-managed
+
   web:
     runs-on: ubuntu-latest
     steps:
@@ -107,9 +125,65 @@ jobs:
         with:
           go-version: "1.26"
           cache: true
-      - run: make packaging-test docs-test resource-test portability-test
+      - run: make packaging-test docs-test resource-test quickstart-test portability-test
       - run: docker build -f packaging/docker/Dockerfile.esgw -t esgw:ci .
       - run: docker build -f packaging/docker/Dockerfile.all-in-one -t esgw-all-in-one:ci .
+
+  upgrade-rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: systemd staged binary and state rollback
+        run: make packaging-test
+      - name: systemd historical binary and data migration rollback
+        run: make systemd-upgrade-test
+      - name: historical SQLite and complete data directory migrations
+        run: env GOMAXPROCS=2 GOMEMLIMIT=768MiB go test -p 1 ./internal/store ./internal/core -run 'Migration|MigratesHistorical' -count=1
+      - name: Docker image and named-volume upgrade rollback
+        run: make image-upgrade-test
+
+  kubernetes-packaging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - name: Helm, RBAC, security and Kubernetes schema checks
+        run: make kubernetes-test
+
+  e2e-kind:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        kubernetes: ["1.33.12", "1.34.8"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: cd web && npm ci
+      - run: cd web && npx playwright install --with-deps chromium
+      - name: Kubernetes ${{ matrix.kubernetes }} runtime chain
+        env:
+          ESGW_KIND_VERSION: ${{ matrix.kubernetes }}
+        run: make e2e-kind
 
   e2e-topology-matrix:
     runs-on: ubuntu-latest
@@ -125,6 +199,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v5
         with:
           go-version: "1.26"
@@ -134,5 +210,13 @@ jobs:
           node-version: "24"
       - run: go install github.com/google/go-licenses@v1.6.0
       - run: go install github.com/anchore/syft/cmd/syft@v1.49.0
+      - run: make portability-test
       - run: VERSION=ci DIST_DIR="$RUNNER_TEMP/esgw-release" make release
-      - run: cd "$RUNNER_TEMP/esgw-release" && sha256sum -c SHA256SUMS
+      - run: go run ./packaging/release/verify -dir "$RUNNER_TEMP/esgw-release" -require-clean
+      - uses: actions/upload-artifact@v4
+        with:
+          name: esgw-release-${{ github.sha }}
+          path: ${{ runner.temp }}/esgw-release
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error

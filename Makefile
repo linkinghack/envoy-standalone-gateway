@@ -15,7 +15,7 @@ build: ## 构建 esgw 二进制（注入版本）
 
 .PHONY: test
 test: ## 运行全部单元测试（不含 e2e）
-	go test ./...
+	env GOMAXPROCS=2 GOMEMLIMIT=768MiB go test -p 1 ./...
 
 .PHONY: fmt
 fmt: ## gofumpt 格式化
@@ -54,7 +54,7 @@ e2e-xds: ## ADS 模式 e2e（esgw serve + 真实 Envoy；docker compose）
 	e2e/xds/run.sh
 
 .PHONY: e2e-static-managed
-e2e-static-managed: ## static 托管 hot restart e2e（真实 Envoy）
+e2e-static-managed: ## static 发布/回滚/stats/console 全链路 e2e（真实 Envoy）
 	e2e/static-managed/run.sh
 
 .PHONY: e2e-topology-matrix
@@ -77,6 +77,14 @@ e2e-policy: ## IPAccess 与动态 key 本地限流三版本真实流量 e2e
 e2e-mtls-circuit: ## downstream mTLS 与熔断三版本真实流量 e2e
 	e2e/mtls-circuit/run.sh
 
+.PHONY: e2e-stats
+e2e-stats: ## Route.stat_prefix 与 cluster stats 真实 Envoy 证据（需 ESGW_ENVOY_PATH）
+	e2e/stats/run.sh
+
+.PHONY: e2e-s10-local
+e2e-s10-local: ## S10 本机真实 Envoy + desktop/mobile 控制台 e2e
+	e2e/s10-local/run.sh
+
 .PHONY: e2e-p1-xds
 e2e-p1-xds: ## P1 全功能 static/ADS 三版本组合真实流量 e2e
 	e2e/p1-xds/run.sh
@@ -97,9 +105,25 @@ protocol-check: ## 协议 schema clean-diff 与仓库外 conformance
 packaging-test: ## systemd 与安装/升级/卸载脚本测试
 	packaging/tests/install_test.sh
 
+.PHONY: systemd-upgrade-test
+systemd-upgrade-test: ## 历史 binary、旧 dataDir 与 systemd snapshot 回滚
+	packaging/tests/systemd_upgrade_test.sh
+
 .PHONY: image-smoke
 image-smoke: ## 两类 OCI 镜像的非 root/健康检查 smoke
 	packaging/tests/image_smoke.sh
+
+.PHONY: image-upgrade-test
+image-upgrade-test: ## Docker named volume 迁移与镜像+数据回滚
+	packaging/tests/image_upgrade_test.sh
+
+.PHONY: kubernetes-test
+kubernetes-test: ## Helm lint/schema、RBAC/安全策略、kubeconform 与 raw clean-diff
+	packaging/kubernetes/verify.sh
+
+.PHONY: e2e-kind
+e2e-kind: ## kind 双 Kubernetes minor 的 discovery/UI/publish/proxy/metrics/PVC e2e
+	e2e/kind/run.sh
 
 .PHONY: docs-test
 docs-test: ## 用户文档链接、示例配置与 compose 检查
@@ -109,13 +133,22 @@ docs-test: ## 用户文档链接、示例配置与 compose 检查
 resource-test: ## 管理面空载 RSS < 150 MiB 基线
 	scripts/measure-resources.sh
 
+.PHONY: quickstart-test
+quickstart-test: ## 无缓存构建到首个真实代理响应（≤10 分钟）
+	packaging/tests/quickstart_test.sh
+
 .PHONY: portability-test
 portability-test: ## Linux/macOS amd64/arm64 交叉构建
 	scripts/portability-test.sh
 
 .PHONY: release
-release: ## 双架构归档、许可证、SPDX SBOM 与 SHA256
+release: ## 双架构归档/OCI、许可证、SPDX、manifest 与 SHA256
 	packaging/release/build.sh
+
+.PHONY: release-verify
+release-verify: ## 离线验证 DIST_DIR 中的完整发行集合
+	@test -n "$(DIST_DIR)" || { echo "error: DIST_DIR is required" >&2; exit 2; }
+	go run ./packaging/release/verify -dir "$(DIST_DIR)"
 
 .PHONY: tidy
 tidy:

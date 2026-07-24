@@ -13,7 +13,7 @@ sudo systemctl start esgw
 curl -fsS http://127.0.0.1:8080/readyz
 ```
 
-不要只复制 `esgw.db` 而遗漏 `-wal`/`-shm`、证书或配置文件；复制整个数据目录是稳定边界。
+不要只复制 `esgw.db` 而遗漏 `-wal`/`-shm`、证书或配置文件；复制整个数据目录是稳定边界。`packaging/scripts/upgrade.sh` 会自动生成同等边界的 0700 rollback snapshot，`rollback.sh` 只接受该受限路径集合并成对恢复 binary 与数据。
 
 ## systemd 恢复
 

@@ -13,8 +13,18 @@ RUN install -d /out/rootfs/usr/local/bin \
     && install -d -m 0750 /out/rootfs/run/esgw /out/rootfs/etc/esgw
 
 FROM scratch
+ARG VERSION=dev
+ARG REVISION=unknown
+ARG SOURCE_URL=https://github.com/linkinghack/envoy-standalone-gateway
+ARG CREATED=1970-01-01T00:00:00Z
 COPY --from=build --chown=65532:65532 /out/rootfs/ /
 COPY --chown=65532:65532 --chmod=0440 packaging/docker/esgw.yaml /etc/esgw/esgw.yaml
+LABEL org.opencontainers.image.title="Envoy Standalone Gateway" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.revision="${REVISION}" \
+      org.opencontainers.image.source="${SOURCE_URL}" \
+      org.opencontainers.image.created="${CREATED}" \
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 USER 65532:65532
 VOLUME ["/var/lib/esgw"]
 EXPOSE 8080 18000

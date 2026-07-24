@@ -33,11 +33,17 @@ ensure_account() {
 install_layout() {
 	install -d -m 0755 "$(root_path /usr/local/bin)" "$(root_path /usr/lib/systemd/system)" "$(root_path /usr/lib/tmpfiles.d)"
 	install -d -m 0750 "$(root_path /etc/esgw)"
+	install -d -m 0700 "$(root_path /var/backups/esgw)"
 	install -d -m 0700 "$(root_path /var/lib/esgw)" "$(root_path /var/lib/esgw/config.d)" \
 		"$(root_path /var/lib/esgw/certs)" "$(root_path /var/lib/esgw/envoy)" "$(root_path /var/lib/esgw/run)"
 	if [ -z "$destdir" ]; then
 		chown -R esgw:esgw /var/lib/esgw /etc/esgw
 	fi
+}
+
+stop_for_consistent_state() {
+	[ -n "$destdir" ] && return 0
+	systemctl stop esgw.service
 }
 
 install_support_files() {

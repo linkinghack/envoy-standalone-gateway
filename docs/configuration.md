@@ -32,6 +32,11 @@ proc:
 api:
   listen: 127.0.0.1:8080
   topology: standalone          # standalone | sidecar | central
+disco:
+  enabled: auto                 # auto | on | off
+  namespaces: []                # 空 = 集群范围；最多 32 个
+  resyncInterval: 10m
+  cacheSyncTimeout: 30s
 ```
 
 `static` 模式要求 admin 使用绝对 Unix socket。`proc.enabled=true` 时 ESGW 发现并检查 Envoy 版本，生成启动配置、记录 `/var/lib/esgw/run/proc.json`，并在管理面重启后接管仍存活的数据面。
@@ -45,6 +50,8 @@ api:
 
 外部 static 的“文件已生成”不表示运行中 Envoy 已生效。控制台会保留这个边界，不会冒充进程管理器。
 
+Kubernetes discovery 只缓存查询和静态快照需要的 Service/EndpointSlice 字段。全局硬上限为 5000 个 Service、10000 个 EndpointSlice、100000 个 endpoint address；单对象端口最多 64 个，单 EndpointSlice/详情 endpoint address 最多 5000 个。超限会把 discovery 标记为 `CACHE_CAPACITY_EXCEEDED`，API 返回 503；应缩小 `disco.namespaces` 范围，而不是提高进程权限。
+
 ## 网关对象
 
 最小 HTTP 代理由 Listener、Route、Upstream 三个对象组成，见 [`quickstart-gateway.yaml`](../packaging/examples/quickstart-gateway.yaml)。文件可含多个 `---` 分隔的对象。常用约束：
@@ -52,7 +59,7 @@ api:
 - `metadata.name` 是稳定引用名；
 - Listener 端口为 1–65535，HTTPS/TLS 必须配置证书；
 - Route 按规则顺序首个命中，动作只能是后端、重定向或直接响应之一；
-- Upstream 的 `endpoints`、`dns`、`kubernetesService` 三选一；M1 不实现 Kubernetes 自动发现；
+- Upstream 的 `endpoints`、`dns`、`kubernetesService` 三选一；当前 Kubernetes UI 只把用户选定 Service 的 ready endpoints 写成一次性静态 `endpoints` 快照，`kubernetesService` 动态跟踪仍属 P2；
 - 时长使用 Go duration，如 `500ms`、`15s`、`2m`。
 
 完整协议定义见 [`design_docs/system_design/260716-1-gateway-config-protocol-v0.md`](../design_docs/system_design/260716-1-gateway-config-protocol-v0.md)。
