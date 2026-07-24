@@ -266,6 +266,44 @@ spec: {port: 81, protocol: HTTP}
 	}
 }
 
+func TestLoadDirMalformedYAMLReturns(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, dir, "01-bad.yaml", "kind: [broken\n")
+	writeFile(t, dir, "02-good.yaml", `
+apiVersion: esgw/v1alpha1
+kind: Listener
+metadata: {name: good}
+spec: {port: 81, protocol: HTTP}
+`)
+
+	cs, errs := LoadDir(dir)
+	if len(errs) != 1 || !strings.Contains(errs[0].Message, "YAML parse error") {
+		t.Fatalf("want one YAML parse error, got %v", errs)
+	}
+	if len(cs.Listeners) != 1 || cs.Listeners[0].Metadata.Name != "good" {
+		t.Fatalf("good file should still load: %+v", cs.Listeners)
+	}
+}
+
+func FuzzLoadFileMalformedInputReturns(f *testing.F) {
+	for _, seed := range [][]byte{
+		[]byte("kind: [broken\n"),
+		[]byte("---\napiVersion: esgw/v1alpha1\nkind: Listener\n"),
+		[]byte("---\n---\n"),
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, content []byte) {
+		if len(content) > 64<<10 {
+			t.Skip()
+		}
+		errs := loadFile(&ConfigSet{}, map[Kind]map[string]Origin{}, "fuzz.yaml", content)
+		if len(content) == 0 && len(errs) != 0 {
+			t.Fatalf("empty document returned errors: %v", errs)
+		}
+	})
+}
+
 func TestLoadDirSkipsEmptyDocs(t *testing.T) {
 	dir := t.TempDir()
 	writeFile(t, dir, "a.yaml", `---

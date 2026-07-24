@@ -88,7 +88,7 @@ func loadFile(cs *ConfigSet, seen map[Kind]map[string]Origin, file string, conte
 		origin := Origin{File: file, DocIndex: idx}
 		if err != nil {
 			errs = append(errs, LoadError{Origin: origin, Message: fmt.Sprintf("YAML parse error: %v", err)})
-			continue
+			break
 		}
 		jsonDoc, err := yamlNodeToJSON(&node)
 		if err != nil {
