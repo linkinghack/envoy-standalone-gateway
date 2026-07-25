@@ -14,7 +14,7 @@
 | Job | 原始错误 | 根因分类 | 状态 |
 |---|---|---|---|
 | `build-test-lint` | 59 issues：gofumpt 1、revive 51、staticcheck 7 | 新增 Go 代码未通过全量 lint | 修复中 |
-| `e2e-xds` | `namespace path: lstat /proc/.../ns/net: no such file or directory` | Docker runner 并发启动瞬态故障 | 修复中 |
+| `e2e-xds` | `namespace path: lstat /proc/.../ns/net: no such file or directory` | `serve -f` 仍指向旧的 `/testdata/s1/input`，违反 `dataDir/config.d` 唯一真源约束，esgw 先退出后使共享 netns 消失；另保留真实 runc 瞬态故障的有界重试 | 已修复；本地 `make e2e-xds` 通过 |
 | `e2e-s10-static` | 登录后找不到旧首页标题 `The edge, at a glance.` | 控制台重设计后真实测试定位未同步 | 修复中 |
 | `upgrade-rollback` | `packaging-test` 无诊断退出 1 | `rollback.sh` 无执行位，错误又被负向测试重定向 | 修复中 |
 | `delivery` | `packaging-test` 无诊断退出 1 | 同上 | 修复中 |
@@ -32,6 +32,13 @@
 4. 将 Playwright 定位同步到当前已交付的页面标题和导航名称，覆盖桌面 mock 与真实网关用例；移除不符合产品使用场景的移动端项目。
 5. 对 xDS compose 启动的已知 Docker/runc 瞬态故障做有界清理重试，不放宽任何流量或 ACK 断言。
 6. 复跑受影响的本地门禁，并记录不能在本机完整验证的环境矩阵。
+
+## xDS 根因修正
+
+- 2026-07-26：在 Docker Desktop 复现后单独启动 `esgw`，确认 namespace 报错是次生错误；主容器首先以 `core: config directory /testdata/s1/input must equal dataDir source /var/lib/esgw/config.d` 退出。
+- Compose 将同一份 S1 输入只读挂载至 `/var/lib/esgw/config.d`，并让 `serve -f` 指向该唯一真源；证书仍经 `/testdata` 挂载，配置内容和 golden 输入均不改写。
+- namespace 重试耗尽时附带输出 esgw 状态和日志，使主容器退出不再被误判为纯 runc 瞬态故障。
+- Docker Desktop 29.6.2 / Compose 5.3.1 本地执行 `make e2e-xds` 通过：A7 ready、A2 五类资源、A4 三方版本一致、A5 五类 ACK、A3 四项真实流量断言全部成功。
 
 ## Web 本地验证补充
 

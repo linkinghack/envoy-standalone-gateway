@@ -32,7 +32,9 @@ make e2e-xds        # 或 e2e/xds/run.sh
   `deliver.xds.listen` 保持 `127.0.0.1:18000`（loopback 硬校验的合规形态，
   与生产默认一致），S1 输入的 `127.0.0.1:3000/4000` 端点与
   `testdata/certs/` 相对证书路径**零改写**直接可用——static e2e 的
-  sed/awk 弥合在这里完全不需要，`make e2e-xds` 与 golden 消费同一份输入。
+  sed/awk 弥合在这里完全不需要。S1 输入以只读方式挂载到
+  `/var/lib/esgw/config.d`，满足 `serve` 的 `dataDir/config.d` 唯一配置真源
+  约束；`make e2e-xds` 与 golden 仍消费同一份输入。
 - **esgw 运行形态**：容器内运行（scratch 镜像 + run.sh 预编译的静态
   linux 二进制，`CGO_ENABLED=0`，架构对齐 docker server）。选容器内而非
   宿主编排，是因为 loopback 硬校验下宿主 loopback 对 linux 容器不可达，

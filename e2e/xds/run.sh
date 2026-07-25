@@ -8,7 +8,8 @@
 #   四者经 network_mode: service:esgw 共享网络命名空间（pod 形态）。
 #
 # 编排序：
-#   1. 交叉编译静态 linux esgw 二进制（scratch 镜像零依赖）；
+#   1. 交叉编译静态 linux esgw 二进制（scratch 镜像零依赖）；S1 输入挂载到
+#      /var/lib/esgw/config.d，遵守 serve 的唯一配置真源约束；
 #   2. 宿主 bin/esgw bootstrap 导出接入 bootstrap（纯函数，宿主跑即可）；
 #   3. 宿主 bin/esgw compile --mode xds 取期望 IR.Version（A2/A4 基准）；
 #   4. compose up（envoy depends_on esgw；就绪一律靠断言重试，无固定 sleep）。
@@ -84,6 +85,11 @@ for attempt in 1 2; do
 	fi
 	printf '%s\n' "$compose_output" >&2
 	if [[ "$attempt" == 2 || "$compose_output" != *"namespace path: lstat /proc/"* || "$compose_output" != *"/ns/net: no such file or directory"* ]]; then
+		if [[ "$compose_output" == *"namespace path: lstat /proc/"* ]]; then
+			echo "=== esgw state (a dependent container could not join its network namespace)" >&2
+			"${COMPOSE[@]}" ps -a esgw >&2 || true
+			"${COMPOSE[@]}" logs --no-color esgw >&2 || true
+		fi
 		exit 1
 	fi
 	echo "=== retry docker compose after transient runc network-namespace loss"

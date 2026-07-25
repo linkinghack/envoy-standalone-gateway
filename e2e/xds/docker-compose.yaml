@@ -7,8 +7,9 @@
 # network_mode: service:esgw 共享 esgw 的网络命名空间（pod 形态），于是——
 #   - esgw 的 deliver.xds.listen 保持 127.0.0.1:18000（loopback 硬校验的合规
 #     形态，与生产默认一致），envoy 以 127.0.0.1:18000 连 ADS；
-#   - S1 输入的 127.0.0.1:3000/4000 端点与 testdata/certs/ 相对证书路径
-#     原样可用，输入配置零改写（static e2e 的 sed/awk 弥合在这里不需要）；
+#   - S1 输入挂到 dataDir/config.d，满足唯一配置真源约束；其中
+#     127.0.0.1:3000/4000 端点与 testdata/certs/ 相对证书路径原样可用，
+#     输入配置零改写（static e2e 的 sed/awk 弥合在这里不需要）；
 #   - 端口发布（80/443/9901）只能声明在 netns 属主 esgw 上。
 services:
   esgw:
@@ -20,13 +21,15 @@ services:
       - -c
       - /etc/esgw/esgw.yaml
       - -f
-      - /testdata/s1/input
+      - /var/lib/esgw/config.d
       - -log-level
       - debug # A5：ACK 日志为 Debug 级（T3 级别取舍），e2e 以 debug 启动
     volumes:
       - ./esgw.yaml:/etc/esgw/esgw.yaml:ro
-      # S1 输入与证书同挂 /testdata（F2/F3 的相对路径 testdata/certs/ 以
-      # working_dir / 为基准解析），输入目录零改写复用。
+      # serve 的唯一配置真源必须是 dataDir/config.d；将同一份 S1 输入直接
+      # 挂到该路径，避免 -f 指向第二份真源。
+      - ../../testdata/s1/input:/var/lib/esgw/config.d:ro
+      # F2/F3 的相对证书路径 testdata/certs/ 以 working_dir / 为基准解析。
       - ../../testdata:/testdata:ro
     working_dir: /
     ports:

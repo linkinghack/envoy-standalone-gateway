@@ -29,3 +29,4 @@
 - 2026-07-25：审计 GitHub Actions run `30161204270`（HEAD `275e25f`）。15 个 job 中 10 个失败，归并为 Go lint、脚本执行位、systemd rollback 测试、Buildx OCI exporter、Web 文案定位、Docker runner 瞬态命名空间六类根因。
 - 2026-07-25：开始按根因修复，并要求逐项复跑 Go/Web/packaging/Kubernetes/release/xDS 对应门禁；Docker runner 瞬态故障不得伪装成产品逻辑错误。
 - 2026-07-26：定位本机 `npm run check` 的 Playwright 60 秒超时为 `all_proxy` 劫持 localhost 就绪探测；补齐 `NO_PROXY` 后完整 Web 门禁通过（15 单测、5 desktop e2e），并移除不属于桌面运维场景的 mobile Playwright 矩阵。
+- 2026-07-26：复现 `e2e-xds` namespace 报错并确认其为次生错误：`esgw` 因旧 `-f /testdata/s1/input` 违反 `dataDir/config.d` 唯一真源约束先行退出。已将 S1 输入只读挂载到 `/var/lib/esgw/config.d`，同步 `-f` 路径，并在 namespace 重试耗尽时输出主容器状态与日志；Docker Desktop 本地 `make e2e-xds` 全断言通过。
