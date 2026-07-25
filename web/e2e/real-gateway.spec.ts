@@ -28,7 +28,8 @@ test("real configuration form round-trips through YAML", async ({page}) => {
   page.once("dialog", async (dialog) => await dialog.accept());
   await page.getByRole("button", {name: "Delete"}).click();
   await expect(page.getByRole("status")).toContainText("Object removed from the filesystem draft.");
-  await page.getByRole("button", {name: "Upstream", exact: true}).click();
+  await page.getByRole("group", {name: "Protocol resource type"})
+    .getByRole("button", {name: /^Upstream \d+$/}).click();
   await page.getByRole("button", {name: /echo.*Upstream/}).click();
   await page.getByLabel("Weight").fill("3");
   await page.getByRole("button", {name: "Save object"}).click();

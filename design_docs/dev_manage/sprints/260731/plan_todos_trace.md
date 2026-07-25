@@ -10,6 +10,7 @@
 | T6 | 实时拓扑页面与高级可视化 | 后续迭代 |
 | T7 | 重构 Objects 资源类型筛选与新建对象表单对比度 | 已完成 |
 | T8 | 最近失败 CI 构建审计与逐项修复 | 进行中 |
+| T9 | 修复 macOS 宿主运行容器 e2e 时的二进制架构错配 | 已完成 |
 
 ## 验证记录
 
@@ -30,3 +31,13 @@
 - 2026-07-25：开始按根因修复，并要求逐项复跑 Go/Web/packaging/Kubernetes/release/xDS 对应门禁；Docker runner 瞬态故障不得伪装成产品逻辑错误。
 - 2026-07-26：定位本机 `npm run check` 的 Playwright 60 秒超时为 `all_proxy` 劫持 localhost 就绪探测；补齐 `NO_PROXY` 后完整 Web 门禁通过（15 单测、5 desktop e2e），并移除不属于桌面运维场景的 mobile Playwright 矩阵。
 - 2026-07-26：复现 `e2e-xds` namespace 报错并确认其为次生错误：`esgw` 因旧 `-f /testdata/s1/input` 违反 `dataDir/config.d` 唯一真源约束先行退出。已将 S1 输入只读挂载到 `/var/lib/esgw/config.d`，同步 `-f` 路径，并在 namespace 重试耗尽时输出主容器状态与日志；Docker Desktop 本地 `make e2e-xds` 全断言通过。
+
+## T9 容器 e2e 架构修复
+
+- 2026-07-26：复现 `make e2e-static-managed` 将 macOS Mach-O 宿主二进制复制进 Linux Envoy 镜像，入口脚本执行时报 `Exec format error`。
+- 容器二进制现按 Docker server 的 `linux/amd64` 或 `linux/arm64` 架构交叉编译到临时构建上下文，不再覆盖宿主 `bin/esgw`；镜像构建后立即在容器内执行 `esgw version`，将格式或架构错误前移为明确的构建阶段失败。
+- 同步修复具有相同宿主二进制复制方式的 `e2e-topology-matrix`，其中 bootstrap 继续使用单独构建的宿主二进制生成。
+- 首次完整复跑已通过镜像启动、真实 Envoy 热重启、发布和回滚，随后暴露 Objects 类型筛选新增数量后缀导致真实 Playwright 仍按旧精确名称定位；真实桌面与 Kubernetes 用例已改为在资源类型组内按 `Upstream <count>` 可访问名称定位。
+- `bash -n e2e/static-managed/run.sh e2e/topology-matrix/run.sh`、`git diff --check`、`web/npm run typecheck` 均通过。
+- macOS amd64 + Docker Linux amd64 本地 `make e2e-static-managed` 完整通过：真实 Envoy 启动/热重启、preview/publish/confirm/history/rollback、route/cluster stats、2 个 real-desktop 用例均成功，Kubernetes-only 用例按条件跳过。
+- 同环境 `make e2e-topology-matrix` 完整通过：T1/T2 × xDS/static 四组合与零中断管理面重启断言全部成功。

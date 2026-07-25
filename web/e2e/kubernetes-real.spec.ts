@@ -9,7 +9,8 @@ test("real Kubernetes Service snapshots into a platform-neutral Upstream", async
   await page.goto("/configuration");
   await expect(page.getByRole("heading", {name: "Edit gateway routes"})).toBeVisible();
 
-  await page.getByRole("button", {name: "Upstream", exact: true}).click();
+  await page.getByRole("group", {name: "Protocol resource type"})
+    .getByRole("button", {name: /^Upstream \d+$/}).click();
   await page.getByRole("button", {name: /placeholder.*Upstream/}).click();
   await page.getByRole("button", {name: /Snapshot a Kubernetes Service/}).click();
   await page.getByRole("combobox", {name: "Namespace", exact: true}).selectOption("shop");

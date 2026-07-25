@@ -73,10 +73,17 @@ cleanup_runtime
 
 echo "=== build esgw and no-bind-mount e2e image"
 make -C "$ROOT" web-build
-CGO_ENABLED=0 make -C "$ROOT" build
-cp "$ROOT/bin/esgw" "$tmp/esgw"
+docker_arch=$(docker version --format '{{.Server.Arch}}')
+case "$docker_arch" in
+	x86_64) docker_arch=amd64 ;;
+	aarch64) docker_arch=arm64 ;;
+	amd64 | arm64) ;;
+	*) echo "static-managed e2e: unsupported Docker server architecture: $docker_arch" >&2; exit 2 ;;
+esac
+CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" make -C "$ROOT" BIN="$tmp/esgw" build
 cp Dockerfile entrypoint.sh esgw.yaml gateway.yaml "$tmp/"
 tar -C "$tmp" -cf - . | docker build --progress=plain -t "$IMAGE" -
+docker run --rm --entrypoint /usr/local/bin/esgw "$IMAGE" version >/dev/null
 
 echo "=== start backend and static-managed gateway"
 docker network create --subnet 172.31.25.0/24 "$NETWORK" >/dev/null

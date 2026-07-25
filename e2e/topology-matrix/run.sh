@@ -28,11 +28,19 @@ cleanup() {
 }
 trap cleanup EXIT
 
-CGO_ENABLED=0 make -C "$root" build >/dev/null
-cp "$root/bin/esgw" "$tmp/esgw"
+make -C "$root" BIN="$tmp/esgw-host" build >/dev/null
+docker_arch=$("$docker_bin" version --format '{{.Server.Arch}}')
+case "$docker_arch" in
+	x86_64) docker_arch=amd64 ;;
+	aarch64) docker_arch=arm64 ;;
+	amd64 | arm64) ;;
+	*) echo "topology matrix: unsupported Docker server architecture: $docker_arch" >&2; exit 2 ;;
+esac
+CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" make -C "$root" BIN="$tmp/esgw" build >/dev/null
 cp Dockerfile management-loop.sh ./*.yaml "$tmp/"
-"$root/bin/esgw" bootstrap -c external-xds.yaml -o "$tmp/external-xds-bootstrap.yaml"
+"$tmp/esgw-host" bootstrap -c external-xds.yaml -o "$tmp/external-xds-bootstrap.yaml"
 tar -C "$tmp" -cf - . | "$docker_bin" build --progress=plain -t "$image" -
+"$docker_bin" run --rm --entrypoint /usr/local/bin/esgw "$image" version >/dev/null
 
 "$docker_bin" network rm "$network" >/dev/null 2>&1 || true
 "$docker_bin" network create --subnet 172.31.26.0/24 "$network" >/dev/null
