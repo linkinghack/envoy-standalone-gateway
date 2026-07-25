@@ -1,11 +1,11 @@
-dataDir: /var/lib/esgw
+dataDir: /tmp/esgw_data
 deliver:
   mode: xds
   xds:
     listen: 127.0.0.1:18000
     adminAddress: unix:///run/esgw/envoy-admin.sock
   static:
-    outputPath: /var/lib/esgw/envoy/envoy.yaml
+    outputPath: /tmp/output-envoy.yaml
 proc:
   enabled: true
 api:
