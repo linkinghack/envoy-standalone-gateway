@@ -453,12 +453,12 @@ PY
 [[ "$rollback_version" == 3 ]]
 probe_traffic
 
-echo "=== exercise the embedded console against the real API (desktop and mobile)"
+echo "=== exercise the embedded console against the real API"
 (
 	cd "$ROOT/web"
 	ESGW_REAL_GATEWAY_URL="http://127.0.0.1:${API_PORT}" \
 		ESGW_REAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-		npx playwright test --project=real-desktop --project=real-mobile --workers=1
+		npx playwright test --project=real-desktop --workers=1
 )
 
-echo "static-managed e2e: no-mount preview/publish/confirm/history/rollback, route+cluster stats, desktop+mobile UI, zero failed hot-restart probes"
+echo "static-managed e2e: no-mount preview/publish/confirm/history/rollback, route+cluster stats, desktop UI, zero failed hot-restart probes"

@@ -3,22 +3,12 @@ import {expect, test, type Page} from "@playwright/test";
 test("restores a session and renders the operational overview", async ({page}) => {
   await mockAuthenticatedGateway(page);
   await page.goto("/");
-  await expect(page.getByRole("heading", {name: "The edge, at a glance."})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Gateway operations"})).toBeVisible();
   await expect(page.getByText("Ready", {exact: true}).first()).toBeVisible();
   await expect(page.getByText("1.39.0")).toBeVisible();
   if (process.env.ESGW_SCREENSHOT) {
     await page.screenshot({path: process.env.ESGW_SCREENSHOT, fullPage: true});
   }
-});
-
-test("mobile navigation preserves every primary destination", async ({page}, testInfo) => {
-  test.skip(testInfo.project.name !== "mobile", "mobile-only assertion");
-  await mockAuthenticatedGateway(page);
-  await page.goto("/");
-  await page.getByRole("button", {name: "Open navigation"}).click();
-  await expect(page.getByRole("link", {name: /Configuration/})).toBeVisible();
-  await page.getByRole("link", {name: /Runtime/}).click();
-  await expect(page.getByRole("heading", {name: "What Envoy sees."})).toBeVisible();
 });
 
 test("releases workbench previews a draft and exposes confirmation evidence", async ({page}) => {
@@ -49,7 +39,7 @@ test("traffic workbench switches window and dimension with bounded telemetry", a
     {key: {dim: "route", name: "rt/checkout/primary", metric: "latency_ms.p99"}, kind: "gauge", points: [{at: "2026-07-23T11:59:00Z", value: 76}, {at: "2026-07-23T12:00:00Z", value: 92}]},
   ], total: 4, window: "15m0s"})}));
   await page.goto("/stats");
-  await expect(page.getByRole("heading", {name: "Follow the flow."})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Traffic metrics"})).toBeVisible();
   await expect(page.getByText("A counter reset was detected")).toBeVisible();
   await expect(page.getByText("18.4 /s")).toBeVisible();
   await expect(page.getByText("rt/checkout/primary")).toBeVisible();

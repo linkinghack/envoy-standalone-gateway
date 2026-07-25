@@ -7,6 +7,14 @@ fixture=$(mktemp -d)
 cleanup() { rm -rf "$stage" "$fixture"; }
 trap cleanup EXIT
 
+file_mode() {
+	if stat -c %a "$1" >/dev/null 2>&1; then
+		stat -c %a "$1"
+	else
+		stat -f %Lp "$1"
+	fi
+}
+
 printf '#!/bin/sh\necho first\n' >"$fixture/esgw-v1"
 printf '#!/bin/sh\necho second\n' >"$fixture/esgw-v2"
 chmod 0755 "$fixture/esgw-v1" "$fixture/esgw-v2"
@@ -14,11 +22,18 @@ printf '#!/bin/sh\nprintf "systemctl %%s\\n" "$*" >>"$LIFECYCLE_LOG"\n' >"$fixtu
 printf '#!/bin/sh\nprintf "tmpfiles %%s\\n" "$*" >>"$LIFECYCLE_LOG"\n' >"$fixture/systemd-tmpfiles"
 chmod 0755 "$fixture/systemctl" "$fixture/systemd-tmpfiles"
 
+for script in install.sh upgrade.sh rollback.sh uninstall.sh; do
+	test -x "$root/packaging/scripts/$script" || {
+		echo "packaging script is not executable: packaging/scripts/$script" >&2
+		exit 1
+	}
+done
+
 DESTDIR="$stage" "$root/packaging/scripts/install.sh" "$fixture/esgw-v1" >/dev/null
 test -x "$stage/usr/local/bin/esgw"
-test "$(stat -c %a "$stage/var/lib/esgw")" = 700
-test "$(stat -c %a "$stage/var/backups/esgw")" = 700
-test "$(stat -c %a "$stage/etc/esgw/esgw.yaml")" = 640
+test "$(file_mode "$stage/var/lib/esgw")" = 700
+test "$(file_mode "$stage/var/backups/esgw")" = 700
+test "$(file_mode "$stage/etc/esgw/esgw.yaml")" = 640
 grep -q '^KillMode=process$' "$stage/usr/lib/systemd/system/esgw.service"
 grep -q '^ProtectSystem=strict$' "$stage/usr/lib/systemd/system/esgw.service"
 
@@ -37,14 +52,18 @@ grep -q 'first' "$previous"
 grep -q 'second' "$stage/usr/local/bin/esgw"
 backup_dir=$(printf '%s\n' "$upgrade_output" | sed -n 's/^esgw upgraded; rollback snapshot: //p')
 test -d "$backup_dir"
-test "$(stat -c %a "$backup_dir")" = 700
-test "$(stat -c %a "$backup_dir/state.tar")" = 600
+test "$(file_mode "$backup_dir")" = 700
+test "$(file_mode "$backup_dir/state.tar")" = 600
 cp -R "$backup_dir" "$fixture/untrusted-snapshot"
 if DESTDIR="$stage" "$root/packaging/scripts/rollback.sh" "$fixture/untrusted-snapshot" >"$fixture/unsafe.out" 2>&1; then
 	echo "rollback accepted a snapshot outside the managed backup root" >&2
 	exit 1
 fi
-grep -q 'must be under' "$fixture/unsafe.out"
+grep -q 'must be under' "$fixture/unsafe.out" || {
+	echo "rollback did not report the expected managed-root rejection" >&2
+	cat "$fixture/unsafe.out" >&2
+	exit 1
+}
 printf '# incompatible operator change\n' >"$stage/etc/esgw/esgw.yaml"
 printf 'migrated sqlite bytes\n' >"$stage/var/lib/esgw/esgw.db"
 printf 'rotated private key\n' >"$stage/var/lib/esgw/certs/api/tls.key"

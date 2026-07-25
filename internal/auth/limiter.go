@@ -19,9 +19,9 @@ type ipAttempts struct {
 }
 
 type loginLimiter struct {
-	mu       sync.Mutex
-	byIP     map[string]ipAttempts
-	accounts map[string]accountFailures
+	mu        sync.Mutex
+	byIP      map[string]ipAttempts
+	accounts  map[string]accountFailures
 	lastSweep time.Time
 }
 

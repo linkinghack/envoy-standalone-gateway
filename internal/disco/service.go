@@ -32,8 +32,9 @@ const (
 	cachePortsTruncatedAnnotation  = "esgw.io/ports-truncated"
 )
 
-var errCacheCapacity = errors.New(cacheCapacityMessage)
+var errCacheCapacity = errors.New("kubernetes discovery cache capacity exceeded")
 
+// Config controls Kubernetes discovery activation, scope and synchronization.
 type Config struct {
 	Enabled          string
 	Namespaces       []string
@@ -41,6 +42,7 @@ type Config struct {
 	CacheSyncTimeout time.Duration
 }
 
+// Options supplies Kubernetes discovery dependencies and observability hooks.
 type Options struct {
 	Client          kubernetes.Interface
 	LookupEnv       func(string) (string, bool)
@@ -60,6 +62,7 @@ type Metrics interface {
 	ObserveDiscoverySync(result string)
 }
 
+// Service maintains the bounded Kubernetes Service and EndpointSlice cache.
 type Service struct {
 	config  Config
 	options Options
@@ -74,6 +77,7 @@ type Service struct {
 	workers          sync.WaitGroup
 }
 
+// NewService constructs a discovery service without starting its informers.
 func NewService(config Config, options Options) *Service {
 	if config.Enabled == "" {
 		config.Enabled = "auto"
@@ -118,11 +122,12 @@ func NewService(config Config, options Options) *Service {
 	return service
 }
 
+// Start resolves the Kubernetes environment and starts the configured informers.
 func (s *Service) Start(ctx context.Context) error {
 	s.mu.Lock()
 	if s.started {
 		s.mu.Unlock()
-		return errors.New("Kubernetes discovery already started")
+		return errors.New("kubernetes discovery already started")
 	}
 	s.started = true
 	s.mu.Unlock()
@@ -276,6 +281,7 @@ func (s *Service) setStatus(status Status) {
 	s.observeStatus(status.State)
 }
 
+// Status returns an isolated copy of the current discovery status.
 func (s *Service) Status() Status {
 	s.mu.RLock()
 	status := s.status
@@ -354,6 +360,7 @@ func (s *Service) observeCache() {
 	s.options.Metrics.SetDiscoveryCache(services, len(ready))
 }
 
+// ListNamespaces returns the namespaces represented by the synchronized cache.
 func (s *Service) ListNamespaces() ([]string, error) {
 	if err := s.queryError(); err != nil {
 		return nil, err
@@ -375,6 +382,7 @@ func (s *Service) ListNamespaces() ([]string, error) {
 	return result, nil
 }
 
+// SearchServices returns a deterministic, bounded set of cached Services.
 func (s *Service) SearchServices(namespace, keyword string, limit int) ([]ServiceCandidate, error) {
 	if err := s.queryError(); err != nil {
 		return nil, err
@@ -420,6 +428,7 @@ func (s *Service) SearchServices(namespace, keyword string, limit int) ([]Servic
 	return candidates, nil
 }
 
+// GetService returns the bounded port and ready-endpoint view of one Service.
 func (s *Service) GetService(namespace, name string) (ServiceDetail, error) {
 	if err := s.queryError(); err != nil {
 		return ServiceDetail{}, err
@@ -454,6 +463,7 @@ func (s *Service) GetService(namespace, name string) (ServiceDetail, error) {
 	return detail, nil
 }
 
+// SnapshotEndpoints returns a platform-neutral copy of ready endpoints for a Service port.
 func (s *Service) SnapshotEndpoints(ref ServiceRef) ([]protocol.Endpoint, error) {
 	detail, err := s.GetService(ref.Namespace, ref.Name)
 	if err != nil {
@@ -676,7 +686,7 @@ func resolveEndpointPort(servicePort corev1.ServicePort, ports []discoveryv1.End
 
 func buildInformers(client kubernetes.Interface, namespaces []string, resync time.Duration) ([]cache.SharedIndexInformer, []cache.SharedIndexInformer, error) {
 	if len(namespaces) > MaxNamespaces {
-		return nil, nil, fmt.Errorf("Kubernetes discovery supports at most %d namespaces", MaxNamespaces)
+		return nil, nil, fmt.Errorf("kubernetes discovery supports at most %d namespaces", MaxNamespaces)
 	}
 	scopes := namespaces
 	if len(scopes) == 0 {

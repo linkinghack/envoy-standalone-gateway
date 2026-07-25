@@ -1,6 +1,6 @@
 # static managed e2e
 
-真实 Envoy 验收 static 托管与 S10 控制台路径：初始 epoch 0、双视角 preview token、发布/确认、线性历史与双 diff、异步回滚、route/cluster stats、桌面/移动真实浏览器、发布窗口持续流量、管理面单独重启接管同一 Envoy PID，以及坏草稿不改动 live artifact/epoch/PID。
+真实 Envoy 验收 static 托管与 S10 控制台路径：初始 epoch 0、双视角 preview token、发布/确认、线性历史与双 diff、异步回滚、route/cluster stats、桌面真实浏览器、发布窗口持续流量、管理面单独重启接管同一 Envoy PID，以及坏草稿不改动 live artifact/epoch/PID。
 
 ```sh
 make e2e-static-managed

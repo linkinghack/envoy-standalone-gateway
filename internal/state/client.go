@@ -30,7 +30,8 @@ var allowedPaths = map[string]bool{
 
 const maxAdminResponseBytes int64 = 16 << 20
 
-var ErrAdminResponseTooLarge = errors.New("Envoy admin response exceeds 16 MiB limit")
+// ErrAdminResponseTooLarge reports that Envoy exceeded the bounded admin response size.
+var ErrAdminResponseTooLarge = errors.New("envoy admin response exceeds 16 MiB limit")
 
 // HTTPClient connects to an Envoy admin UDS or TCP endpoint and permits only
 // the read-only paths defined by the M-STATE design.

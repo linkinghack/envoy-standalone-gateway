@@ -11,8 +11,21 @@ revision=$(git -C "$root" rev-parse HEAD)
 source_date_epoch=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct)}
 docker_bin=${DOCKER:-docker}
 buildx_builder=${BUILDX_BUILDER:-default}
+buildx_builder_explicit=${BUILDX_BUILDER:+true}
+created_buildx_builder=
+stage=
 envoy_amd64_digest=sha256:f6e2f57b1bef8235083a2553b523508cf97d8991c893fd2aae3a94a6b21096a2
 envoy_arm64_digest=sha256:5edd669228659835ac243e3ffa5c08a65e92bb267d56da5c28317dbcf5a70292
+
+cleanup() {
+	if [[ -n "$stage" && -d "$stage" ]]; then
+		rm -rf "$stage"
+	fi
+	if [[ -n "$created_buildx_builder" ]]; then
+		"$docker_bin" buildx rm "$created_buildx_builder" >/dev/null 2>&1 || true
+	fi
+}
+trap cleanup EXIT
 
 case "$version" in
 	"" | *[!A-Za-z0-9._-]*) echo "error: VERSION contains unsafe archive characters: $version" >&2; exit 2 ;;
@@ -49,15 +62,25 @@ for tool in go node go-licenses syft sha256sum tar gzip "$docker_bin"; do
 	command -v "$tool" >/dev/null || { echo "error: required release tool is missing: $tool" >&2; exit 1; }
 done
 "$docker_bin" buildx version >/dev/null 2>&1 || { echo "error: docker buildx is required" >&2; exit 1; }
-"$docker_bin" buildx inspect "$buildx_builder" >/dev/null 2>&1 || { echo "error: docker buildx builder is unavailable: $buildx_builder" >&2; exit 1; }
+buildx_inspect=$("$docker_bin" buildx inspect "$buildx_builder" 2>/dev/null) || { echo "error: docker buildx builder is unavailable: $buildx_builder" >&2; exit 1; }
+buildx_driver=$(printf '%s\n' "$buildx_inspect" | sed -n 's/^Driver:[[:space:]]*//p' | head -1)
+if [[ "$buildx_driver" == docker ]]; then
+	if [[ -n "$buildx_builder_explicit" ]]; then
+		echo "error: Buildx builder $buildx_builder uses the docker driver, which cannot export OCI archives" >&2
+		echo "error: set BUILDX_BUILDER to a docker-container builder" >&2
+		exit 1
+	fi
+	buildx_builder="esgw-release-${revision:0:12}-$$"
+	"$docker_bin" buildx create --name "$buildx_builder" --driver docker-container >/dev/null
+	created_buildx_builder=$buildx_builder
+fi
+"$docker_bin" buildx inspect "$buildx_builder" --bootstrap >/dev/null
 
 dist_parent=$(dirname "$dist")
 mkdir -p "$dist_parent"
 stage=$(mktemp -d "$dist_parent/.esgw-release.XXXXXX")
 output="$stage/output"
 work="$stage/work"
-cleanup() { rm -rf "$stage"; }
-trap cleanup EXIT
 mkdir -p "$output" "$work/meta"
 
 created=$(node -e 'process.stdout.write(new Date(Number(process.argv[1]) * 1000).toISOString().replace(".000Z", "Z"))' "$source_date_epoch")
@@ -157,5 +180,5 @@ echo "=== generate release manifest and checksum closure"
 
 mv -T "$output" "$dist"
 trap - EXIT
-rm -rf "$stage"
+cleanup
 echo "release artifacts: $dist"

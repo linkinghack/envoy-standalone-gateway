@@ -459,8 +459,8 @@ func scanLayer(path string, value descriptor, targets map[string]bool, found map
 		if filepath.ToSlash(filepath.Clean(header.Name)) != "blobs/sha256/"+digest {
 			continue
 		}
-		var layerReader io.Reader = io.LimitReader(outer, header.Size)
-		var closeLayer func() error = func() error { return nil }
+		layerReader := io.LimitReader(outer, header.Size)
+		closeLayer := func() error { return nil }
 		switch {
 		case strings.Contains(value.MediaType, "gzip"):
 			compressed, err := gzip.NewReader(layerReader)
@@ -513,7 +513,7 @@ func scanLayerTar(reader io.Reader, targets map[string]bool, found map[string]fi
 		}
 		if targets[name] {
 			typeflag := header.Typeflag
-			if typeflag == tar.TypeRegA {
+			if typeflag == 0 {
 				typeflag = tar.TypeReg
 			}
 			metadata := fileMetadata{Mode: header.Mode & 0o7777, UID: header.Uid, GID: header.Gid, Typeflag: typeflag}

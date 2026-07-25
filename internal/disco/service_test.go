@@ -327,7 +327,7 @@ func TestServiceRejectsInitialCacheOverCapacity(t *testing.T) {
 		service.Wait()
 	}()
 	err := service.Start(ctx)
-	if err == nil || !strings.Contains(err.Error(), cacheCapacityMessage) {
+	if !errors.Is(err, errCacheCapacity) {
 		t.Fatalf("capacity startup error = %v", err)
 	}
 	status := service.Status()

@@ -76,7 +76,19 @@ echo "    static header version: $STATIC_VERSION (F5 形态化按模式分流，
 export EXPECTED_VERSION
 
 echo "=== docker compose up (${ENVOY_IMAGE})"
-"${COMPOSE[@]}" up -d --build --force-recreate
+compose_output=""
+for attempt in 1 2; do
+	if compose_output=$("${COMPOSE[@]}" up -d --build --force-recreate 2>&1); then
+		printf '%s\n' "$compose_output"
+		break
+	fi
+	printf '%s\n' "$compose_output" >&2
+	if [[ "$attempt" == 2 || "$compose_output" != *"namespace path: lstat /proc/"* || "$compose_output" != *"/ns/net: no such file or directory"* ]]; then
+		exit 1
+	fi
+	echo "=== retry docker compose after transient runc network-namespace loss"
+	"${COMPOSE[@]}" down -v --remove-orphans >/dev/null 2>&1 || true
+done
 
 fails=0
 

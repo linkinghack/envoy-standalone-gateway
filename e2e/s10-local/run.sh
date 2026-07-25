@@ -172,7 +172,7 @@ done
 wait "$traffic_pid"
 [[ "$stats_ready" == true ]]
 
-echo "=== run real desktop and mobile console journeys"
+echo "=== run real desktop console journeys"
 (
 	cd "$ROOT/web"
 	if [[ -n "$PLAYWRIGHT_LIBS" ]]; then
@@ -180,7 +180,7 @@ echo "=== run real desktop and mobile console journeys"
 	fi
 	ESGW_REAL_GATEWAY_URL="http://127.0.0.1:${API_PORT}" \
 		ESGW_REAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
-		npx playwright test --project=real-desktop --project=real-mobile --workers=1
+		npx playwright test --project=real-desktop --workers=1
 )
 
 curl --noproxy '*' --max-time 5 -fsS -b "$cookie" \
@@ -195,4 +195,4 @@ assert sorted(item.get("parentId") or 0 for item in versions["items"]) == [0, 1,
 PY
 curl --noproxy '*' --max-time 2 -fsS -H 'Host: gateway.test' "http://127.0.0.1:${PROXY_PORT}/" | grep -q s10-local-backend
 
-echo "s10 local e2e: real Envoy preview/publish/confirm/form/YAML/stats/history/rollback passed on desktop and mobile"
+echo "s10 local e2e: real Envoy preview/publish/confirm/form/YAML/stats/history/rollback passed on desktop"

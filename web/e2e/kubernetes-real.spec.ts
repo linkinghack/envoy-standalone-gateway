@@ -7,7 +7,7 @@ test("real Kubernetes Service snapshots into a platform-neutral Upstream", async
   test.skip(!kubernetesRuntime, "requires the kind runtime fixture");
   await login(page);
   await page.goto("/configuration");
-  await expect(page.getByRole("heading", {name: "Shape the gateway."})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Edit gateway routes"})).toBeVisible();
 
   await page.getByRole("button", {name: "Upstream", exact: true}).click();
   await page.getByRole("button", {name: /placeholder.*Upstream/}).click();
@@ -25,7 +25,7 @@ async function login(page: Page) {
   if (!adminPassword) throw new Error("ESGW_REAL_ADMIN_PASSWORD is required");
   await page.goto("/");
   const loginHeading = page.getByRole("heading", {name: "Welcome back"});
-  const overviewHeading = page.getByRole("heading", {name: "The edge, at a glance."});
+  const overviewHeading = page.getByRole("heading", {name: "Gateway operations"});
   await expect(loginHeading.or(overviewHeading)).toBeVisible();
   if (await loginHeading.isVisible()) {
     await page.getByLabel("Username").fill("admin");

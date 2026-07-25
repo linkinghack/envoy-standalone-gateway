@@ -9,6 +9,7 @@
 | T5 | 生成嵌入式控制台并通过检查 | 已完成 |
 | T6 | 实时拓扑页面与高级可视化 | 后续迭代 |
 | T7 | 重构 Objects 资源类型筛选与新建对象表单对比度 | 已完成 |
+| T8 | 最近失败 CI 构建审计与逐项修复 | 进行中 |
 
 ## 验证记录
 
@@ -22,3 +23,9 @@
 - 筛选项使用 14px 字体，显示对应资源数量，并提供明显的整块选中态。
 - 左侧对象区域扩展为 300px，筛选、对象列表、新建区形成明确层级。
 - 新建对象的类型和名称字段使用高对比深色控件；输入文字、光标、placeholder 均可见。
+
+## T8 CI 恢复
+
+- 2026-07-25：审计 GitHub Actions run `30161204270`（HEAD `275e25f`）。15 个 job 中 10 个失败，归并为 Go lint、脚本执行位、systemd rollback 测试、Buildx OCI exporter、Web 文案定位、Docker runner 瞬态命名空间六类根因。
+- 2026-07-25：开始按根因修复，并要求逐项复跑 Go/Web/packaging/Kubernetes/release/xDS 对应门禁；Docker runner 瞬态故障不得伪装成产品逻辑错误。
+- 2026-07-26：定位本机 `npm run check` 的 Playwright 60 秒超时为 `all_proxy` 劫持 localhost 就绪探测；补齐 `NO_PROXY` 后完整 Web 门禁通过（15 单测、5 desktop e2e），并移除不属于桌面运维场景的 mobile Playwright 矩阵。

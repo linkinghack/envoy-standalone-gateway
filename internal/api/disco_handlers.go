@@ -10,10 +10,12 @@ import (
 	"github.com/linkinghack/envoy-standalone-gateway/internal/disco"
 )
 
+// DiscoAPI adapts the optional Kubernetes discovery query to HTTP operations.
 type DiscoAPI struct {
 	Discovery disco.Query
 }
 
+// Handlers returns all Kubernetes discovery operation adapters.
 func (a *DiscoAPI) Handlers() map[string]OperationHandler {
 	return map[string]OperationHandler{
 		"getDiscoveryEnvironment": a.environment,

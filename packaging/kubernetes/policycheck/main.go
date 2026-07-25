@@ -138,7 +138,7 @@ func validateDefault(values manifest) error {
 	}
 	envoyConfig := stringValue(mapValue(config, "data"), "envoy.yaml")
 	if !strings.Contains(envoyConfig, "address: 127.0.0.1") || !strings.Contains(envoyConfig, "port_value: 9901") {
-		return errors.New("Envoy admin is not pinned to Pod loopback")
+		return errors.New("envoy admin is not pinned to pod loopback")
 	}
 	services := byKind(values, "Service")
 	if len(services) != 2 {

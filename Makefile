@@ -42,7 +42,7 @@ web-build: ## 构建并同步 Go embed 管理控制台产物
 	cd web && npm run build
 
 .PHONY: web-e2e
-web-e2e: ## 运行管理控制台桌面/移动端浏览器冒烟
+web-e2e: ## 运行管理控制台桌面端浏览器冒烟
 	cd web && npm run e2e
 
 .PHONY: e2e
@@ -82,7 +82,7 @@ e2e-stats: ## Route.stat_prefix 与 cluster stats 真实 Envoy 证据（需 ESGW
 	e2e/stats/run.sh
 
 .PHONY: e2e-s10-local
-e2e-s10-local: ## S10 本机真实 Envoy + desktop/mobile 控制台 e2e
+e2e-s10-local: ## S10 本机真实 Envoy + desktop 控制台 e2e
 	e2e/s10-local/run.sh
 
 .PHONY: e2e-p1-xds

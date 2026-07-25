@@ -14,6 +14,7 @@ const unknownLabel = "unknown"
 
 var processStartedAt = time.Now()
 
+// Options identifies the process and bounds allowed HTTP operation labels.
 type Options struct {
 	Version      string
 	StartTime    time.Time
@@ -38,6 +39,7 @@ type Registry struct {
 	discoverySync      *prometheus.CounterVec
 }
 
+// New constructs an isolated management-plane Prometheus registry.
 func New(options Options) *Registry {
 	if options.Version == "" {
 		options.Version = unknownLabel
@@ -110,10 +112,12 @@ func New(options Options) *Registry {
 	return metrics
 }
 
+// Handler exposes the registry in Prometheus text format.
 func (m *Registry) Handler() http.Handler {
 	return promhttp.HandlerFor(m.registry, promhttp.HandlerOpts{})
 }
 
+// ObserveHTTPRequest records one bounded management API request observation.
 func (m *Registry) ObserveHTTPRequest(operation, method string, status int, duration time.Duration) {
 	operation = normalize(operation, m.operationLabels)
 	method = normalize(method, methodLabels)
@@ -122,20 +126,24 @@ func (m *Registry) ObserveHTTPRequest(operation, method string, status int, dura
 	m.httpDuration.WithLabelValues(operation, method).Observe(duration.Seconds())
 }
 
+// ObservePublishRun records a publish run reaching a terminal state.
 func (m *Registry) ObservePublishRun(mode, state string) {
 	m.publishRuns.WithLabelValues(normalize(mode, modeLabels), normalize(state, publishStateLabels)).Inc()
 }
 
+// ObservePublishConfirm records the time until Envoy confirms a publication.
 func (m *Registry) ObservePublishConfirm(mode string, duration time.Duration) {
 	m.publishConfirm.WithLabelValues(normalize(mode, modeLabels)).Observe(duration.Seconds())
 }
 
+// ObserveAdminRequest records one bounded Envoy admin request observation.
 func (m *Registry) ObserveAdminRequest(endpoint, result string, duration time.Duration) {
 	endpoint = normalize(endpoint, adminEndpointLabels)
 	m.adminRequests.WithLabelValues(endpoint, normalize(result, resultLabels)).Inc()
 	m.adminDuration.WithLabelValues(endpoint).Observe(duration.Seconds())
 }
 
+// SetDiscoveryStatus updates the one-hot Kubernetes discovery state gauges.
 func (m *Registry) SetDiscoveryStatus(state string) {
 	if _, ok := discoveryStateLabels[state]; !ok {
 		state = "degraded"
@@ -149,11 +157,13 @@ func (m *Registry) SetDiscoveryStatus(state string) {
 	}
 }
 
+// SetDiscoveryCache updates aggregate bounded discovery cache sizes.
 func (m *Registry) SetDiscoveryCache(services, readyEndpoints int) {
 	m.discoveryServices.Set(float64(max(services, 0)))
 	m.discoveryEndpoints.Set(float64(max(readyEndpoints, 0)))
 }
 
+// ObserveDiscoverySync records a discovery cache synchronization result.
 func (m *Registry) ObserveDiscoverySync(result string) {
 	m.discoverySync.WithLabelValues(normalize(result, resultLabels)).Inc()
 }
