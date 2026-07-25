@@ -6,7 +6,7 @@ export function LoadingBlock({label = "Reading gateway state"}: {label?: string}
 }
 
 export function ErrorBlock({message, retry}: {message: string; retry?: () => void}) {
-  return <div role="alert" className="border border-red-800/30 bg-red-50 p-6 text-red-950"><AlertTriangle /><h2 className="mt-3 font-display text-2xl">The signal broke</h2><p className="mt-2 text-sm">{message}</p>{retry ? <Button className="mt-5" variant="secondary" onClick={retry}>Try again</Button> : null}</div>;
+  return <div role="alert" className="rounded-lg border border-red-600/30 bg-red-50 p-6 text-red-950"><AlertTriangle /><h2 className="mt-3 font-display text-2xl">Could not load gateway data</h2><p className="mt-2 text-sm">{message}</p>{retry ? <Button className="mt-5" variant="secondary" onClick={retry}>Try again</Button> : null}</div>;
 }
 
 export function EmptyBlock({title, description}: {title: string; description: string}) {

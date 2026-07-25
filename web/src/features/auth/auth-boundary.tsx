@@ -44,10 +44,10 @@ export function AuthBoundary({children}: {children: ReactNode}) {
 }
 
 function BootScreen({label}: {label: string}) {
-  return <main className="grid min-h-screen place-items-center bg-ink text-paper"><div className="text-center"><div className="mx-auto h-10 w-10 animate-spin border-2 border-white/20 border-t-signal" /><p className="eyebrow mt-5 text-white/60">{label}</p></div></main>;
+  return <main className="grid min-h-screen place-items-center bg-ink text-paper"><div className="text-center"><div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-white/20 border-t-signal" /><p className="mt-5 text-sm text-white/60">{label}</p></div></main>;
 }
 
 function BootFailure({error, retry}: {error: Error; retry: () => void}) {
   const message = error instanceof ManagementAPIError ? error.message : "The gateway could not be reached.";
-  return <main className="grid min-h-screen place-items-center bg-canvas p-6"><div className="max-w-md border border-ink bg-paper p-8"><p className="eyebrow text-signal">Connection fault</p><h1 className="mt-3 font-display text-4xl">Signal desk is offline</h1><p className="mt-4 text-sm text-muted">{message}</p><button className="mt-6 border border-ink px-4 py-2 font-semibold" onClick={retry}>Try again</button></div></main>;
+  return <main className="grid min-h-screen place-items-center bg-canvas p-6"><div className="max-w-md rounded-lg border border-line bg-paper p-8 shadow-panel"><p className="text-sm font-semibold text-signal">Connection fault</p><h1 className="mt-2 text-3xl font-semibold">Gateway is offline</h1><p className="mt-4 text-sm text-muted">{message}</p><button className="mt-6 rounded-md border border-ink/20 px-4 py-2 font-semibold hover:border-signal hover:text-signal" onClick={retry}>Try again</button></div></main>;
 }

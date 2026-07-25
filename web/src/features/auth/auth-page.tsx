@@ -24,23 +24,25 @@ export function AuthPage({mode, onSubmit}: {mode: "bootstrap" | "login"; onSubmi
     }
   }
 
-  return <main className="noise grid min-h-screen bg-ink text-paper lg:grid-cols-[1.08fr_.92fr]">
-    <section className="relative hidden overflow-hidden border-r border-white/15 p-12 lg:flex lg:flex-col lg:justify-between">
-      <div className="absolute inset-0 opacity-25 [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:48px_48px]" />
+  return <main className="grid min-h-screen bg-canvas text-ink lg:grid-cols-[.9fr_1.1fr]">
+    <section className="relative hidden overflow-hidden bg-ink p-12 text-paper lg:flex lg:flex-col lg:justify-between">
+      <div className="surface-grid absolute inset-0 opacity-10" />
       <div className="relative">
-        <div className="eyebrow flex items-center gap-3 text-signal"><span className="h-2 w-2 bg-signal" /> ESGW / SIGNAL DESK</div>
-        <h1 className="mt-16 max-w-xl font-display text-7xl font-semibold leading-[.88] tracking-[-.04em]">Keep the edge<br /><em className="text-signal">legible.</em></h1>
+        <BrandMark />
+        <h1 className="mt-20 max-w-xl text-5xl font-semibold leading-[1.02] tracking-[-.035em]">Operate the edge<br /><span className="text-blue-400">with confidence.</span></h1>
+        <p className="mt-6 max-w-md text-base leading-7 text-white/60">Configure routes, publish safely, and see what Envoy is actually serving from one self-hosted control plane.</p>
       </div>
-      <div className="relative grid max-w-lg grid-cols-2 gap-px border border-white/20 bg-white/20">
-        <div className="bg-ink p-5"><p className="eyebrow text-white/45">Control</p><p className="mt-3 text-sm">One source of truth.<br />Every change reviewable.</p></div>
-        <div className="bg-ink p-5"><p className="eyebrow text-white/45">Observe</p><p className="mt-3 text-sm">Actual Envoy state.<br />No guessed health.</p></div>
+      <div className="relative grid max-w-lg gap-3 sm:grid-cols-3">
+        <AuthFeature title="Configure" detail="Routes and policies" />
+        <AuthFeature title="Publish" detail="Validated changes" />
+        <AuthFeature title="Observe" detail="Live gateway state" />
       </div>
     </section>
     <section className="canvas-grid flex min-h-screen items-center justify-center p-6 text-ink md:p-12">
-      <form onSubmit={submit} className="w-full max-w-md animate-signal-in border border-ink bg-paper p-7 shadow-[8px_8px_0_rgba(16,23,22,.18)] md:p-10">
+      <form onSubmit={submit} className="w-full max-w-md animate-signal-in rounded-lg border border-line bg-paper p-7 shadow-panel md:p-10">
         <div className="mb-10 flex items-start justify-between gap-4">
-          <div><p className="eyebrow text-signal">{bootstrap ? "First run" : "Secure session"}</p><h2 className="mt-3 font-display text-4xl font-semibold">{bootstrap ? "Claim this gateway" : "Welcome back"}</h2></div>
-          <div className="grid h-12 w-12 place-items-center border border-ink bg-ink text-paper">{bootstrap ? <ShieldCheck /> : <KeyRound />}</div>
+          <div><p className="text-sm font-semibold text-signal">{bootstrap ? "First run" : "Secure session"}</p><h2 aria-label={bootstrap ? "Claim this gateway" : "Welcome back"} className="mt-2 text-3xl font-semibold">{bootstrap ? "Set up your gateway" : "Sign in to continue"}</h2></div>
+          <div className="grid h-11 w-11 place-items-center rounded-md bg-ink text-paper">{bootstrap ? <ShieldCheck size={20} /> : <KeyRound size={20} />}</div>
         </div>
         <p className="mb-8 text-sm leading-6 text-muted">{bootstrap ? "Create the local administrator. This one-time window closes 30 minutes after startup." : "Use your local administrator account. Sessions stay on this gateway."}</p>
         <div className="grid gap-5">
@@ -48,9 +50,12 @@ export function AuthPage({mode, onSubmit}: {mode: "bootstrap" | "login"; onSubmi
           <Field label={bootstrap ? "New password" : "Password"} hint={bootstrap ? "Use at least 12 characters." : undefined}><Input type="password" autoComplete={bootstrap ? "new-password" : "current-password"} minLength={bootstrap ? 12 : undefined} value={password} onChange={(event) => setPassword(event.target.value)} required /></Field>
         </div>
         {error ? <div role="alert" className="mt-5 border-l-4 border-red-700 bg-red-50 px-4 py-3 text-sm text-red-900">{error}</div> : null}
-        <Button type="submit" size="lg" className="mt-7 w-full" disabled={pending}>{pending ? "Establishing session…" : bootstrap ? "Create administrator" : "Enter signal desk"}</Button>
-        <p className="mt-6 text-center font-mono text-[.66rem] uppercase tracking-widest text-muted">Cookie session · same-origin · no cloud account</p>
+        <Button type="submit" size="lg" className="mt-7 w-full" disabled={pending}>{pending ? "Establishing session…" : bootstrap ? "Create administrator" : "Sign in"}</Button>
+        <p className="mt-6 text-center text-xs text-muted">Local session · same-origin · self-hosted</p>
       </form>
     </section>
   </main>;
 }
+
+function BrandMark() { return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">E</span><div><p className="font-semibold">Envoy Standalone Gateway</p><p className="mt-1 text-xs text-white/45">Operations console</p></div></div>; }
+function AuthFeature({title, detail}: {title: string; detail: string}) { return <div className="border border-white/10 bg-white/[.04] p-4"><p className="text-sm font-semibold">{title}</p><p className="mt-1 text-xs text-white/45">{detail}</p></div>; }

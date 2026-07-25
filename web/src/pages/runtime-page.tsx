@@ -24,7 +24,7 @@ export function RuntimePage() {
   const summary = queries.summary.data ?? {};
   const stale = summary.stale === true;
   return <div>
-    <PageHeading eyebrow="Runtime / observed state" title="What Envoy sees." description="Normalized read-only state from the local admin endpoint. Stale snapshots remain visible and are never presented as current." action={<Badge tone={stale ? "warning" : summary.ready === true ? "healthy" : "danger"}>{stale ? "stale" : summary.ready === true ? "ready" : "not ready"}</Badge>} />
+    <PageHeading eyebrow="Gateway health / observed state" title="Effective Envoy state" description="Inspect the listeners, clusters, routes, endpoints, and certificates Envoy reports as active. Stale snapshots remain visible and are never presented as current." action={<Badge tone={stale ? "warning" : summary.ready === true ? "healthy" : "danger"}>{stale ? "stale" : summary.ready === true ? "ready" : "not ready"}</Badge>} />
     <div className="mb-6 flex flex-wrap items-center gap-3 border-y border-ink/20 py-3 text-xs text-muted"><span>Collected {formatTime(String(summary.collectedAt ?? ""))}</span><span className="h-1 w-1 rounded-full bg-line" /><span className="font-mono">node {String(summary.nodeId ?? "—")}</span><span className="h-1 w-1 rounded-full bg-line" /><span>Envoy {String(asRecord(summary.envoy).version ?? "unknown")}</span></div>
     <div className="grid gap-6 xl:grid-cols-2">
       <ResourcePanel title="Listeners" icon={<Cable />} data={queries.listeners.data} render={(item) => <><div><p className="font-mono text-sm font-medium">{String(item.name ?? "unnamed")}</p><p className="mt-1 text-xs text-muted">{String(item.address ?? "address not reported")}</p></div><Owner item={item} /></>} />

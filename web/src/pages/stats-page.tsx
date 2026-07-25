@@ -42,7 +42,7 @@ export function StatsPage() {
   return <div>
     <PageHeading
       eyebrow="Traffic / observed signal"
-      title="Follow the flow."
+      title="Traffic metrics"
       description="A bounded view of what Envoy has observed since the management process started. Rates are derived from adjacent counter samples; latency is an interval approximation."
       action={<div className="flex flex-wrap items-center gap-2" aria-label="Traffic controls">
         <div className="flex border border-ink bg-paper p-1" role="group" aria-label="Time window">
@@ -64,7 +64,7 @@ export function StatsPage() {
     <MetricStrip snapshot={snapshot} />
     <div className="mt-6 grid gap-6 xl:grid-cols-[1.35fr_.65fr]">
       <Panel>
-        <PanelHeader><div><p className="eyebrow text-muted">Selected dimension / {dimension}</p><h2 className="mt-2 font-display text-3xl">Traffic pulse</h2></div><Badge tone={reset ? "warning" : "neutral"}>{items.length} series</Badge></PanelHeader>
+        <PanelHeader><div><p className="eyebrow text-muted">Selected dimension / {dimension}</p><h2 className="mt-2 font-display text-2xl">Request rate and latency</h2></div><Badge tone={reset ? "warning" : "neutral"}>{items.length} series</Badge></PanelHeader>
         {items.length ? <div className="p-5 md:p-7"><TrendChart items={items} /><div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted"><Legend color="signal" label="Requests / second" /><Legend color="healthy" label="2xx responses / second" /><Legend color="ink" label="P99 latency (ms)" /></div></div> : <EmptyBlock title={`No ${dimension} telemetry yet`} description="Envoy has not reported a matching series in this window. Send traffic or check the runtime admin connection." />}
       </Panel>
       <SignalAside snapshot={snapshot} dimension={dimension} />

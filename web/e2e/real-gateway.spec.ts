@@ -64,7 +64,7 @@ async function login(page: Page) {
   if (await loginHeading.isVisible()) {
     await page.getByLabel("Username").fill("admin");
     await page.getByLabel("Password").fill(adminPassword);
-    await page.getByRole("button", {name: "Enter signal desk"}).click();
+    await page.getByRole("button", {name: "Sign in"}).click();
   }
   await expect(overviewHeading).toBeVisible();
 }

@@ -21,7 +21,7 @@ describe("AuthPage", () => {
     const submit = vi.fn().mockRejectedValue(new Error("internal detail"));
     render(<AuthPage mode="login" onSubmit={submit} />);
     await user.type(screen.getByLabelText("Password"), "bad-password");
-    await user.click(screen.getByRole("button", {name: "Enter signal desk"}));
+    await user.click(screen.getByRole("button", {name: "Sign in"}));
     expect(await screen.findByRole("alert")).toHaveTextContent("Authentication failed");
     expect(screen.getByRole("alert")).not.toHaveTextContent("internal detail");
   });

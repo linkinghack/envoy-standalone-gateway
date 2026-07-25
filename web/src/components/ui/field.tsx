@@ -9,7 +9,7 @@ export function Field({label, hint, children}: {label: string; hint?: string; ch
   </label>;
 }
 
-const control = "min-h-11 w-full border border-line bg-white/65 px-3 text-sm text-ink transition focus:border-ink focus:bg-white disabled:opacity-50";
+const control = "min-h-11 w-full rounded-md border border-line bg-paper px-3 text-sm text-ink transition placeholder:text-muted/70 focus:border-signal focus:bg-white focus:ring-4 focus:ring-signal/10 disabled:opacity-50";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(({className, ...props}, ref) => (
   <input ref={ref} className={cn(control, className)} {...props} />

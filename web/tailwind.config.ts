@@ -11,17 +11,19 @@ export default {
         paper: "rgb(var(--paper) / <alpha-value>)",
         line: "rgb(var(--line) / <alpha-value>)",
         signal: "rgb(var(--signal) / <alpha-value>)",
+        "signal-strong": "rgb(var(--signal-strong) / <alpha-value>)",
         healthy: "rgb(var(--healthy) / <alpha-value>)",
+        warning: "rgb(var(--warning) / <alpha-value>)",
         muted: "rgb(var(--muted) / <alpha-value>)"
       },
       fontFamily: {
         sans: ["IBM Plex Sans Variable", "sans-serif"],
-        display: ["Newsreader", "serif"],
+        display: ["IBM Plex Sans Variable", "sans-serif"],
         mono: ["IBM Plex Mono", "monospace"]
       },
       boxShadow: {
-        panel: "0 18px 45px rgba(16, 22, 22, 0.08)",
-        lift: "0 10px 24px rgba(11, 19, 18, 0.16)"
+        panel: "0 1px 3px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .04)",
+        lift: "0 18px 48px rgba(15, 23, 42, .18)"
       },
       animation: {
         "signal-in": "signal-in .55s cubic-bezier(.22,1,.36,1) both"

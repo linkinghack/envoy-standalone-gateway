@@ -19,7 +19,7 @@ export function OverviewPage() {
   const ready = summary.data.ready === true;
   const stale = summary.data.stale === true;
   return <div>
-    <PageHeading eyebrow="Operational picture / live" title="The edge, at a glance." description="What Envoy is actually serving, what configuration is moving, and where attention is needed." action={<Link to="/configuration" className="inline-flex min-h-11 items-center gap-3 border border-ink bg-ink px-5 text-sm font-semibold text-paper hover:bg-signal">Open configuration <ArrowRight size={16} /></Link>} />
+    <PageHeading eyebrow="Operations / live state" title="Gateway operations" description="Review the current Envoy state, draft configuration, delivery status, and the next action for this gateway." action={<Link to="/configuration" className="inline-flex min-h-11 items-center gap-3 rounded-md border border-signal bg-signal px-5 text-sm font-semibold text-white hover:border-signal-strong hover:bg-signal-strong">Edit route configuration <ArrowRight size={16} /></Link>} />
     <section className="mb-6 grid gap-px border border-ink bg-ink md:grid-cols-2 xl:grid-cols-5">
       <SignalCell label="Data plane" value={ready ? "Ready" : "Not ready"} meta={String(summary.data.readyStatus ?? "Unknown")} accent={ready ? "healthy" : "warning"} />
       <SignalCell label="Listeners" value={String(counts.listeners ?? 0)} meta="active resources" />
@@ -29,7 +29,7 @@ export function OverviewPage() {
     </section>
     <div className="grid gap-6 xl:grid-cols-[1.25fr_.75fr]">
       <Panel className="animate-signal-in [animation-delay:120ms]">
-        <PanelHeader><div><p className="eyebrow text-muted">Data-plane signal</p><h2 className="mt-2 font-display text-3xl">Envoy heartbeat</h2></div><Badge tone={stale ? "warning" : ready ? "healthy" : "danger"}>{stale ? "stale snapshot" : ready ? "live" : "degraded"}</Badge></PanelHeader>
+        <PanelHeader><div><p className="eyebrow text-muted">Data plane</p><h2 className="mt-2 font-display text-2xl">Envoy status</h2></div><Badge tone={stale ? "warning" : ready ? "healthy" : "danger"}>{stale ? "stale snapshot" : ready ? "live" : "degraded"}</Badge></PanelHeader>
         <div className="grid gap-px bg-line sm:grid-cols-2">
           <Fact label="Envoy version" value={String(envoy.version ?? "Unknown")} mono />
           <Fact label="Server state" value={String(envoy.state ?? "Unknown")} />
@@ -38,7 +38,7 @@ export function OverviewPage() {
         </div>
       </Panel>
       <Panel className="animate-signal-in [animation-delay:180ms]">
-        <PanelHeader><div><p className="eyebrow text-muted">Next action</p><h2 className="mt-2 font-display text-3xl">Operator queue</h2></div><RadioTower className="text-signal" /></PanelHeader>
+        <PanelHeader><div><p className="eyebrow text-muted">Next action</p><h2 className="mt-2 font-display text-2xl">Operator checklist</h2></div><RadioTower className="text-signal" /></PanelHeader>
         <div className="divide-y divide-line">
           <QueueItem done={!stale} title={stale ? "Envoy state is stale" : "State collection current"} detail={stale ? "Check the admin endpoint before publishing." : "No collector intervention required."} />
           <QueueItem done={!String(delivery.state).includes("confirm")} title={String(delivery.state).includes("confirm") ? "Publish awaits confirmation" : "No publish in flight"} detail="Review delivery state before the next change." />
