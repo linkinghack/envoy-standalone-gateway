@@ -32,6 +32,7 @@
 - 2026-07-26：定位本机 `npm run check` 的 Playwright 60 秒超时为 `all_proxy` 劫持 localhost 就绪探测；补齐 `NO_PROXY` 后完整 Web 门禁通过（15 单测、5 desktop e2e），并移除不属于桌面运维场景的 mobile Playwright 矩阵。
 - 2026-07-26：复现 `e2e-xds` namespace 报错并确认其为次生错误：`esgw` 因旧 `-f /testdata/s1/input` 违反 `dataDir/config.d` 唯一真源约束先行退出。已将 S1 输入只读挂载到 `/var/lib/esgw/config.d`，同步 `-f` 路径，并在 namespace 重试耗尽时输出主容器状态与日志；Docker Desktop 本地 `make e2e-xds` 全断言通过。
 - 2026-07-26：run `30171387951` 的 `delivery` 暴露 quickstart 固定安装镜像前置条件未在 CI 声明；job 现于 600 秒计时门禁前显式拉取 Envoy 1.39.0 与 http-echo 镜像，测试继续保持 fresh cache/layer/volume 和基础镜像缺失即失败语义。显式准备后的复跑又发现 prebuilt context 缺 `rootfs/`，现已同步发行目录权限布局、按 Docker server 架构构建 Linux binary 并增加容器内启动 smoke；本地完整 quickstart 125/600 秒通过，packaging/docs/portability 同步通过，手工复现文档已更新。
+- 2026-07-26：run `30185392134`（HEAD `ddc3493`）已收敛至 14/15 job 通过，唯一失败为 `upgrade-rollback` 中的 `image-upgrade-test`：prebuilt all-in-one Dockerfile 所需的 `rootfs/` 与 `quickstart-gateway.yaml` 未进入临时 context。现已补齐与发行流程一致的目录/权限和示例文件，并按 Docker server 架构交叉编译 Linux 历史/当前二进制；本地 `make image-upgrade-test` 与 `make packaging-test` 均通过，待新一轮 CI 复核后关闭 T8。
 
 ## T9 容器 e2e 架构修复
 

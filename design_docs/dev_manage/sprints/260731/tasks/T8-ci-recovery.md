@@ -13,16 +13,16 @@
 
 | Job | 原始错误 | 根因分类 | 状态 |
 |---|---|---|---|
-| `build-test-lint` | 59 issues：gofumpt 1、revive 51、staticcheck 7 | 新增 Go 代码未通过全量 lint | 修复中 |
-| `e2e-xds` | `namespace path: lstat /proc/.../ns/net: no such file or directory` | `serve -f` 仍指向旧的 `/testdata/s1/input`，违反 `dataDir/config.d` 唯一真源约束，esgw 先退出后使共享 netns 消失；另保留真实 runc 瞬态故障的有界重试 | 已修复；本地 `make e2e-xds` 通过 |
-| `e2e-s10-static` | 登录后找不到旧首页标题 `The edge, at a glance.` | 控制台重设计后真实测试定位未同步 | 修复中 |
-| `upgrade-rollback` | `packaging-test` 无诊断退出 1 | `rollback.sh` 无执行位，错误又被负向测试重定向 | 修复中 |
-| `delivery` | `packaging-test` 无诊断退出 1 | 同上 | 修复中 |
-| `release` | `OCI exporter is not supported for the docker driver` | release 固定使用默认 `docker` Buildx builder | 修复中 |
-| `kubernetes-packaging` | `packaging/kubernetes/verify.sh: Permission denied` | Git 索引执行位缺失 | 修复中 |
-| `e2e-kind (1.33.12)` | `e2e/kind/run.sh: Permission denied` | Git 索引执行位缺失 | 修复中 |
-| `e2e-kind (1.34.8)` | `e2e/kind/run.sh: Permission denied` | Git 索引执行位缺失 | 修复中 |
-| `web` | 5 项 Playwright 找不到旧标题/旧导航标签 | 控制台重设计后 mock e2e 定位未同步 | 已修复；本地 `npm run check` 通过 |
+| `build-test-lint` | 59 issues：gofumpt 1、revive 51、staticcheck 7 | 新增 Go 代码未通过全量 lint | 已修复；run `30185392134` 通过 |
+| `e2e-xds` | `namespace path: lstat /proc/.../ns/net: no such file or directory` | `serve -f` 仍指向旧的 `/testdata/s1/input`，违反 `dataDir/config.d` 唯一真源约束，esgw 先退出后使共享 netns 消失；另保留真实 runc 瞬态故障的有界重试 | 已修复；run `30185392134` 通过 |
+| `e2e-s10-static` | 登录后找不到旧首页标题 `The edge, at a glance.` | 控制台重设计后真实测试定位未同步 | 已修复；run `30185392134` 通过 |
+| `upgrade-rollback` | `packaging-test` 无诊断退出 1 | `rollback.sh` 无执行位，错误又被负向测试重定向 | 原问题已修复；后续独立失败见“镜像升级后续失败修正” |
+| `delivery` | `packaging-test` 无诊断退出 1 | 同上 | 已修复；run `30185392134` 通过 |
+| `release` | `OCI exporter is not supported for the docker driver` | release 固定使用默认 `docker` Buildx builder | 已修复；run `30185392134` 通过 |
+| `kubernetes-packaging` | `packaging/kubernetes/verify.sh: Permission denied` | Git 索引执行位缺失 | 已修复；run `30185392134` 通过 |
+| `e2e-kind (1.33.12)` | `e2e/kind/run.sh: Permission denied` | Git 索引执行位缺失 | 已修复；run `30185392134` 通过 |
+| `e2e-kind (1.34.8)` | `e2e/kind/run.sh: Permission denied` | Git 索引执行位缺失 | 已修复；run `30185392134` 通过 |
+| `web` | 5 项 Playwright 找不到旧标题/旧导航标签 | 控制台重设计后 mock e2e 定位未同步 | 已修复；run `30185392134` 通过 |
 
 ## 执行步骤
 
@@ -48,6 +48,13 @@
 - `docs/build-validation.md` 同步记录与 CI 完全一致的镜像准备命令，手工复现不再隐含依赖本机历史缓存。
 - 显式准备镜像后的本地复跑继续暴露 prebuilt Dockerfile 要求的 `rootfs/` 未进入 quickstart 临时 context；测试现复用发行镜像的目录/权限布局，并按 Docker server 架构构建 Linux binary、在启动 Compose 前执行容器内 `esgw version` smoke，避免 GitHub 修复后紧接着失败，也避免 macOS 宿主生成 Mach-O 产物。
 - Docker Desktop 29.6.2 / Compose 5.3.1 本地执行新增的两个 `docker pull` 后，`make quickstart-test` 完整通过：fresh Go cache、no-cache/离线应用镜像层、fresh volume、ready 与真实代理流量共 125 秒，目标 600 秒；`make packaging-test docs-test portability-test` 同步通过。
+
+## 镜像升级后续失败修正
+
+- 2026-07-26：run `30185392134`（HEAD `ddc3493`）已有 14/15 个 job 通过，唯一红灯为 `upgrade-rollback`；其中 packaging、systemd 升级/回滚和 SQLite migration 均已通过，失败收敛到 `make image-upgrade-test`。
+- `image_upgrade_test.sh` 使用 `Dockerfile.all-in-one-prebuilt`，临时 build context 却只提供 `Dockerfile`、`esgw` 与 `esgw.yaml`，遗漏 Dockerfile 必需的 `rootfs/` 和 `quickstart-gateway.yaml`，BuildKit 因此报 `"/rootfs": not found` 与 `"/quickstart-gateway.yaml": not found`。
+- 临时 context 现复用发行镜像的 rootfs 目录与权限布局并复制 quickstart 示例；历史和当前二进制均按 Docker server 的 `linux/amd64` 或 `linux/arm64` 交叉编译，避免在 macOS 上把 Mach-O 宿主产物装入 Linux 镜像。
+- Docker Desktop 本地执行 `make image-upgrade-test` 完整通过：历史镜像读取 v1 数据、当前镜像完成迁移并验证、升级前 volume 恢复后旧镜像重新就绪；`make packaging-test` 同步通过。等待提交后的 GitHub Actions 复核再关闭 T8。
 
 ## Web 本地验证补充
 

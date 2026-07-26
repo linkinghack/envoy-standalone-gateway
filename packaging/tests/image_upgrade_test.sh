@@ -23,13 +23,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for dependency in "$docker_bin" go tar; do
+for dependency in "$docker_bin" git go install tar; do
 	command -v "$dependency" >/dev/null || { echo "image upgrade test: missing dependency: $dependency" >&2; exit 2; }
 done
 
+docker_arch=$("$docker_bin" version --format '{{.Server.Arch}}')
+case "$docker_arch" in
+	x86_64) docker_arch=amd64 ;;
+	aarch64) docker_arch=arm64 ;;
+	amd64 | arm64) ;;
+	*) echo "image upgrade test: unsupported Docker architecture: $docker_arch" >&2; exit 2 ;;
+esac
+
 build_current_binary() {
 	local version=$1 output=$2
-	(cd "$root" && CGO_ENABLED=0 go build -trimpath \
+	(cd "$root" && CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" go build -trimpath \
 		-ldflags "-s -w -X github.com/linkinghack/envoy-standalone-gateway/internal/version.Version=$version" \
 		-o "$output" ./cmd/esgw)
 }
@@ -38,7 +46,7 @@ build_historical_binary() {
 	local commit=$1 output=$2 source=$tmp/source-$1
 	mkdir -p "$source"
 	git -C "$root" archive "$commit" | tar -C "$source" -xf -
-	(cd "$source" && CGO_ENABLED=0 go build -trimpath \
+	(cd "$source" && CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" go build -trimpath \
 		-ldflags "-s -w -X github.com/linkinghack/envoy-standalone-gateway/internal/version.Version=$commit" \
 		-o "$output" ./cmd/esgw)
 }
@@ -47,8 +55,12 @@ build_image() {
 	local binary=$1 image=$2
 	local context=$tmp/context
 	rm -rf "$context"
-	mkdir -p "$context"
+	install -d -m 0750 "$context/rootfs/etc/esgw" "$context/rootfs/run/esgw"
+	install -d -m 0700 "$context/rootfs/var/lib/esgw" "$context/rootfs/var/lib/esgw/config.d" \
+		"$context/rootfs/var/lib/esgw/envoy" "$context/rootfs/var/lib/esgw/run"
+	install -d -m 0755 "$context/rootfs/usr/share/esgw" "$context/rootfs/usr/share/esgw/examples"
 	cp "$root/packaging/docker/Dockerfile.all-in-one-prebuilt" "$context/Dockerfile"
+	cp "$root/packaging/examples/quickstart-gateway.yaml" "$context/quickstart-gateway.yaml"
 	cat >"$context/esgw.yaml" <<'YAML'
 dataDir: /var/lib/esgw
 deliver:
