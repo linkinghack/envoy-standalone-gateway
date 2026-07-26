@@ -125,7 +125,12 @@ jobs:
         with:
           go-version: "1.26"
           cache: true
-      - run: make packaging-test docs-test resource-test quickstart-test portability-test
+      - name: Prepare quickstart installation images
+        run: |
+          docker pull envoyproxy/envoy:v1.39.0
+          docker pull hashicorp/http-echo:latest
+      - name: Delivery gates
+        run: make packaging-test docs-test resource-test quickstart-test portability-test
       - run: docker build -f packaging/docker/Dockerfile.esgw -t esgw:ci .
       - run: docker build -f packaging/docker/Dockerfile.all-in-one -t esgw-all-in-one:ci .
 

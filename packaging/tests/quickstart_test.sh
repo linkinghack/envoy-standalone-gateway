@@ -37,13 +37,25 @@ done
 
 context="$tmp/image"
 mkdir -p "$context" "$tmp/go-build-cache"
-env GOMAXPROCS=2 GOMEMLIMIT=768MiB GOCACHE="$tmp/go-build-cache" CGO_ENABLED=0 \
+install -d -m 0750 "$context/rootfs/etc/esgw" "$context/rootfs/run/esgw"
+install -d -m 0700 "$context/rootfs/var/lib/esgw" "$context/rootfs/var/lib/esgw/config.d" \
+	"$context/rootfs/var/lib/esgw/envoy" "$context/rootfs/var/lib/esgw/run"
+install -d -m 0755 "$context/rootfs/usr/share/esgw" "$context/rootfs/usr/share/esgw/examples"
+docker_arch=$(docker version --format '{{.Server.Arch}}')
+case "$docker_arch" in
+	x86_64) docker_arch=amd64 ;;
+	aarch64) docker_arch=arm64 ;;
+	amd64 | arm64) ;;
+	*) echo "quickstart test: unsupported Docker server architecture: $docker_arch" >&2; exit 2 ;;
+esac
+env GOMAXPROCS=2 GOMEMLIMIT=768MiB GOCACHE="$tmp/go-build-cache" CGO_ENABLED=0 GOOS=linux GOARCH="$docker_arch" \
 	go build -trimpath -ldflags '-s -w -X github.com/linkinghack/envoy-standalone-gateway/internal/version.Version=quickstart-test' \
 	-o "$context/esgw" "$root/cmd/esgw"
 cp "$root/packaging/docker/esgw-all-in-one.yaml" "$context/esgw.yaml"
 cp "$root/packaging/examples/quickstart-gateway.yaml" "$context/quickstart-gateway.yaml"
 cp "$root/packaging/docker/Dockerfile.all-in-one-prebuilt" "$context/Dockerfile"
 docker build --progress plain --network=none --no-cache --provenance=false -t "$image" "$context"
+docker run --rm --entrypoint /usr/local/bin/esgw "$image" version >/dev/null
 if ! docker compose -p "$project" -f "$compose" up -d --no-build; then
 	docker compose -p "$project" -f "$compose" ps -a >&2 || true
 	docker compose -p "$project" -f "$compose" logs --no-color --tail=200 >&2 || true

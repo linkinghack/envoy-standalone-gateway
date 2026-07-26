@@ -119,12 +119,25 @@ make e2e-static-managed
 
 ## 8. Delivery job
 
+先准备 quickstart 计时口径中的固定安装镜像；下载不计入产品从构建到首个代理响应的 600 秒门禁：
+
+```sh
+docker pull envoyproxy/envoy:v1.39.0
+docker pull hashicorp/http-echo:latest
+```
+
+然后运行：
+
+```sh
 make packaging-test docs-test resource-test quickstart-test portability-test
+```
 
 随后验证两个镜像：
 
+```sh
 docker build -f packaging/docker/Dockerfile.esgw -t esgw:verify .
 docker build -f packaging/docker/Dockerfile.all-in-one -t esgw-all-in-one:verify .
+```
 
 ## 9. Release 构建
 

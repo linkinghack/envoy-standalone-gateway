@@ -40,6 +40,15 @@
 - namespace 重试耗尽时附带输出 esgw 状态和日志，使主容器退出不再被误判为纯 runc 瞬态故障。
 - Docker Desktop 29.6.2 / Compose 5.3.1 本地执行 `make e2e-xds` 通过：A7 ready、A2 五类资源、A4 三方版本一致、A5 五类 ACK、A3 四项真实流量断言全部成功。
 
+## Delivery 后续失败修正
+
+- 2026-07-26：run `30171387951` 的 `delivery` 已通过 packaging、docs 与 resource 门禁，随后在 `quickstart-test` 报 `required installation image is absent: envoyproxy/envoy:v1.39.0`。
+- quickstart 的既有验收口径把固定 Envoy/backend 基础镜像视为已下载安装介质，测试使用 fresh Go cache、no-cache 应用层和 fresh volume，并故意在基础镜像缺失时拒绝继续；registry 下载不属于 600 秒产品安装计时。
+- GitHub hosted runner 不保证 Docker daemon 全局镜像缓存，因此 `delivery` job 现于计时门禁前显式拉取 `envoyproxy/envoy:v1.39.0` 与 `hashicorp/http-echo:latest`。保留测试脚本的离线构建和缺失即失败语义，不用 runner 偶然缓存伪造可重复前置条件。
+- `docs/build-validation.md` 同步记录与 CI 完全一致的镜像准备命令，手工复现不再隐含依赖本机历史缓存。
+- 显式准备镜像后的本地复跑继续暴露 prebuilt Dockerfile 要求的 `rootfs/` 未进入 quickstart 临时 context；测试现复用发行镜像的目录/权限布局，并按 Docker server 架构构建 Linux binary、在启动 Compose 前执行容器内 `esgw version` smoke，避免 GitHub 修复后紧接着失败，也避免 macOS 宿主生成 Mach-O 产物。
+- Docker Desktop 29.6.2 / Compose 5.3.1 本地执行新增的两个 `docker pull` 后，`make quickstart-test` 完整通过：fresh Go cache、no-cache/离线应用镜像层、fresh volume、ready 与真实代理流量共 125 秒，目标 600 秒；`make packaging-test docs-test portability-test` 同步通过。
+
 ## Web 本地验证补充
 
 - 本机设置 `all_proxy=http://127.0.0.1:7890` 且未设置 `NO_PROXY` 时，Vite 在 206ms 内监听 `127.0.0.1:4173`，直接访问返回 200；Playwright 的 `webServer` 探测却经代理连续返回 502，最终在 60 秒超时。
