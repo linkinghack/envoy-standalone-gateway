@@ -1,0 +1,17 @@
+# 非 loopback ADS mTLS e2e 配置（Sprint 260801 T5）。
+deliver:
+  mode: xds
+  xds:
+    listen: 0.0.0.0:18000
+    nodeID: esgw-node
+    nodeCluster: esgw
+    adminAddress: 0.0.0.0:9901
+    tls:
+      # 相对路径同时适配宿主 e2e/xds-mtls cwd 与容器 / cwd（归一化为
+      # /testdata/...），使同一配置可用于 bootstrap 导出和 serve。
+      certFile: ../../testdata/certs/xds-server.crt
+      keyFile: ../../testdata/certs/xds-server.key
+      clientCAFile: ../../testdata/certs/ca.crt
+      caFile: ../../testdata/certs/ca.crt
+      clientCertFile: ../../testdata/certs/xds-client.crt
+      clientKeyFile: ../../testdata/certs/xds-client.key

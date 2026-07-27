@@ -1,10 +1,12 @@
 package xds
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"log/slog"
 	"net"
 	"os"
 	"path/filepath"
@@ -103,7 +105,9 @@ func TestServerTLSHandshakeMatrix(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadServerTLS: %v", err)
 	}
-	addr := serveOn(t, NewServer(testNodeID, serverTLS, nil))
+	var logs bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&logs, nil))
+	addr := serveOn(t, NewServer(testNodeID, serverTLS, logger))
 
 	trustedServerCA := loadCertPool(t, fixtures.serverCA)
 	trustedClient, err := tls.LoadX509KeyPair(fixtures.clientCert, fixtures.clientKey)
@@ -162,6 +166,9 @@ func TestServerTLSHandshakeMatrix(t *testing.T) {
 			}
 			_ = conn.Close()
 		})
+	}
+	if !strings.Contains(logs.String(), "xds: TLS handshake rejected") {
+		t.Fatalf("TLS rejection log missing from %q", logs.String())
 	}
 }
 

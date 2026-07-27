@@ -28,4 +28,13 @@
 
 ## 进展记录
 
-（待填写）
+- 2026-07-28：新增 `e2e/xds-mtls/`，复用 S1 输入与共享网络命名空间，
+  ADS 实际监听 `0.0.0.0:18000`；真实 Envoy 使用导出的
+  `UpstreamTlsContext`、`xds-client` 身份及 `ca.crt` 信任锚完成接入。
+- 新增宿主 gRPC/TLS 探针：无客户端证书明确返回 `certificate required`；
+  强制发送由错误 CA 签发的身份明确返回 `unknown certificate authority`。
+  xDS transport credentials 增加服务端握手拒绝日志，两个负向结果均可在
+  esgw 日志观测。
+- `Makefile` 已增加 `e2e-xds-mtls`，CI 增加独立 job。macOS 本地
+  `make e2e-xds-mtls`、`make e2e`、`make e2e-xds` 全部通过；远端 CI
+  由提交后的 job 复核。T5 完成。

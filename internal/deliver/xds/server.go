@@ -16,7 +16,6 @@ import (
 	resource "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	serverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials"
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/ir"
@@ -193,7 +192,7 @@ func (s *Server) Serve(ctx context.Context, lis net.Listener) error {
 	xdsHandler := serverv3.NewServer(ctx, s.cache, callbacks)
 	var opts []grpc.ServerOption
 	if s.tlsCfg != nil {
-		opts = append(opts, grpc.Creds(credentials.NewTLS(s.tlsCfg)))
+		opts = append(opts, grpc.Creds(loggingServerCredentials(s.tlsCfg, s.log)))
 	}
 	grpcSrv := grpc.NewServer(opts...)
 	discoveryv3.RegisterAggregatedDiscoveryServiceServer(grpcSrv, xdsHandler)

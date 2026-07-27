@@ -1,10 +1,15 @@
 package xds
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
+	"log/slog"
+	"net"
 	"os"
+
+	"google.golang.org/grpc/credentials"
 )
 
 // LoadServerTLS loads the ADS server identity and optional client trust roots.
@@ -32,4 +37,39 @@ func LoadServerTLS(certFile, keyFile, clientCAFile string) (*tls.Config, error) 
 	config.ClientCAs = clientCAs
 	config.ClientAuth = tls.RequireAndVerifyClientCert
 	return config, nil
+}
+
+type loggingTransportCredentials struct {
+	credentials.TransportCredentials
+	log *slog.Logger
+}
+
+func (c *loggingTransportCredentials) ServerHandshake(rawConn net.Conn) (net.Conn, credentials.AuthInfo, error) {
+	conn, authInfo, err := c.TransportCredentials.ServerHandshake(rawConn)
+	if err != nil {
+		c.log.Warn("xds: TLS handshake rejected", "remote", rawConn.RemoteAddr().String(), "error", err)
+	}
+	return conn, authInfo, err
+}
+
+func (c *loggingTransportCredentials) ClientHandshake(
+	ctx context.Context,
+	authority string,
+	rawConn net.Conn,
+) (net.Conn, credentials.AuthInfo, error) {
+	return c.TransportCredentials.ClientHandshake(ctx, authority, rawConn)
+}
+
+func (c *loggingTransportCredentials) Clone() credentials.TransportCredentials {
+	return &loggingTransportCredentials{
+		TransportCredentials: c.TransportCredentials.Clone(),
+		log:                  c.log,
+	}
+}
+
+func loggingServerCredentials(config *tls.Config, log *slog.Logger) credentials.TransportCredentials {
+	return &loggingTransportCredentials{
+		TransportCredentials: credentials.NewTLS(config),
+		log:                  log,
+	}
 }

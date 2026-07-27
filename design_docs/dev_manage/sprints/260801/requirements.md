@@ -33,4 +33,4 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-进行中——T1~T4 已完成，T5~T6 待执行。
+进行中——T1~T5 已完成，T6 待执行。

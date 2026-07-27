@@ -8,7 +8,7 @@
 | T2 | ADS server TLS credentials 与握手测试 | 已完成 | T1 |
 | T3 | 接入 bootstrap `UpstreamTlsContext` + 两处调用点 + golden | 已完成 | T1 |
 | T4 | 测试证书材料扩充（xds-server / xds-client） | 已完成 | — |
-| T5 | xDS mTLS e2e（正向 + 双向负向） | 未开始 | T2、T3、T4 |
+| T5 | xDS mTLS e2e（正向 + 双向负向） | 已完成 | T2、T3、T4 |
 | T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 未开始 | T1~T5 接口冻结后 |
 
 ## 验证记录
@@ -20,6 +20,11 @@
   ServerAuth/ClientAuth 身份；OpenSSL 链、EKU、DNS/IP SAN 复核通过。
   `make validate-matrix` 在 Envoy 1.37.5/1.38.3/1.39.0 的 30 个组合全部通过；
   同时修复矩阵对生成后 0600 私钥的容器读取路径。
+- 2026-07-28 / T5：`make e2e-xds-mtls` 通过——真实 Envoy 经 mTLS 接入
+  `0.0.0.0:18000` ADS、LDS ACK 与 S1 www/blog 200 流量成立；无证书与
+  错误 CA 身份分别以 `certificate required`、`unknown certificate authority`
+  被拒，esgw 均记录握手拒绝。`make e2e`、`make e2e-xds` 回归通过；新增
+  Makefile target 与独立 CI job，对应 A5 与 A6 本地部分。
 
 ## 备注
 

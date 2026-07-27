@@ -1,0 +1,55 @@
+# Envoy 与后端共享 esgw 网络命名空间：S1 中的 loopback endpoint 可原样复用；
+# ADS 本身监听 0.0.0.0，并额外仅向宿主 loopback 发布供负向 TLS 探测。
+services:
+  esgw:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command:
+      - serve
+      - -c
+      - /etc/esgw/esgw.yaml
+      - -f
+      - /var/lib/esgw/config.d
+      - -log-level
+      - debug
+    volumes:
+      - ./esgw.yaml:/etc/esgw/esgw.yaml:ro
+      - ../../testdata/s1/input:/var/lib/esgw/config.d:ro
+      - ../../testdata:/testdata:ro
+    working_dir: /
+    ports:
+      - "${E2E_HTTP_PORT:-28080}:80"
+      - "${E2E_HTTPS_PORT:-28443}:443"
+      - "127.0.0.1:${E2E_ADMIN_PORT:-29901}:9901"
+      - "127.0.0.1:${E2E_XDS_PORT:-28000}:18000"
+    networks:
+      - e2e
+  envoy:
+    image: ${ENVOY_IMAGE:?ENVOY_IMAGE is required (set by run.sh)}
+    # 刚由 gen.go 生成的测试私钥是 0600；纯 e2e 容器直接以 root 运行
+    # Envoy，避免官方 entrypoint 降权后无法读取宿主 bind mount。
+    user: "0:0"
+    entrypoint: ["/usr/local/bin/envoy"]
+    command: ["-c", "/etc/envoy/bootstrap.yaml"]
+    volumes:
+      - ./generated/bootstrap.yaml:/etc/envoy/bootstrap.yaml:ro
+      - ../../testdata:/testdata:ro
+    working_dir: /
+    network_mode: service:esgw
+    depends_on:
+      - esgw
+      - www
+      - blog
+  www:
+    image: hashicorp/http-echo
+    command: ["-listen=:3000", "-text=www-backend"]
+    network_mode: service:esgw
+  blog:
+    image: hashicorp/http-echo
+    command: ["-listen=:4000", "-text=blog-backend"]
+    network_mode: service:esgw
+
+networks:
+  e2e:
+    driver: bridge

@@ -53,6 +53,10 @@ e2e: ## S1 真实流量冒烟（docker compose；默认 go test 不触发）
 e2e-xds: ## ADS 模式 e2e（esgw serve + 真实 Envoy；docker compose）
 	e2e/xds/run.sh
 
+.PHONY: e2e-xds-mtls
+e2e-xds-mtls: ## ADS mTLS e2e（非 loopback + 正向流量 + 拒绝非法客户端）
+	e2e/xds-mtls/run.sh
+
 .PHONY: e2e-static-managed
 e2e-static-managed: ## static 发布/回滚/stats/console 全链路 e2e（真实 Envoy）
 	e2e/static-managed/run.sh
