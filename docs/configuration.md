@@ -9,11 +9,18 @@ dataDir: /var/lib/esgw
 deliver:
   mode: xds                     # xds | static
   xds:
-    listen: 127.0.0.1:18000     # M1 仅允许 loopback ADS
+    listen: 127.0.0.1:18000     # 非 loopback 必须配置 tls
     nodeID: esgw-node
     nodeCluster: esgw
     adminAddress: unix:///run/esgw/envoy-admin.sock
     ackTimeout: 15s
+    # tls:                       # 可选；存在即 ADS 只接受 TLS
+    #   certFile: /etc/esgw/xds/server.crt
+    #   keyFile: /etc/esgw/xds/server.key
+    #   clientCAFile: /etc/esgw/xds/ca.crt
+    #   caFile: /etc/esgw/xds/ca.crt
+    #   clientCertFile: /etc/esgw/xds/client.crt
+    #   clientKeyFile: /etc/esgw/xds/client.key
   static:
     outputPath: /var/lib/esgw/envoy/envoy.yaml
 proc:
@@ -38,6 +45,22 @@ disco:
   resyncInterval: 10m
   cacheSyncTimeout: 30s
 ```
+
+`deliver.xds.tls` 字段：
+
+| 字段 | 含义与约束 |
+|---|---|
+| `certFile` | ADS 服务端证书链；`tls` 存在时与 `keyFile` 必填且必须配对 |
+| `keyFile` | ADS 服务端私钥 |
+| `clientCAFile` | ADS 校验客户端证书的 CA；设置后启用 mTLS，并要求客户端证书/私钥 |
+| `caFile` | Envoy 校验 ADS 服务端证书的 CA；为空时回退到 `clientCAFile` |
+| `clientCertFile` | 写入接入 bootstrap 的 Envoy 客户端证书；与 `clientKeyFile` 成对 |
+| `clientKeyFile` | 写入接入 bootstrap 的 Envoy 客户端私钥路径 |
+
+`tls` 至少要有 `caFile` 或 `clientCAFile`。证书、私钥和 CA 在配置加载期
+读取并解析，错误会阻止启动。未配置 `tls` 时 ADS 保持默认 loopback 明文；
+非 loopback `listen` 只有配置 TLS 才合法，跨主机部署应设置
+`clientCAFile` 使用 mTLS。仅服务端 TLS 虽合法，但不校验接入方身份。
 
 `static` 模式要求 admin 使用绝对 Unix socket。`proc.enabled=true` 时 ESGW 发现并检查 Envoy 版本，生成启动配置、记录 `/var/lib/esgw/run/proc.json`，并在管理面重启后接管仍存活的数据面。
 

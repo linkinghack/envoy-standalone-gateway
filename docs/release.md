@@ -33,6 +33,10 @@ systemd 交付同时包含 `upgrade.sh` 与 `rollback.sh`。跨 SQLite schema �
 - Go 全仓使用受限并发与内存，Web desktop/mobile、三 Envoy minor、四部署拓扑和双 Kubernetes minor 当前树矩阵全部通过；
 - 两个二进制归档、四个 OCI archive、LICENSE、第三方许可证和 SPDX 共 9 个 manifest payload，`SHA256SUMS` 覆盖 payload 与 manifest；
 - 固定 version/revision/`SOURCE_DATE_EPOCH` 的两次构建逐文件摘要一致；
+- 发布说明已明确披露托管私钥与 xDS 客户端私钥明文落盘的已知限制，并指向 [`security.md`](security.md) 的权限、加密卷/备份和 Kubernetes 外部 Secret 缓解措施；
 - 未经显式授权不 push registry、不创建 tag/GitHub Release、不签名。
 
-首发仍有明确限制：配置协议名为 `esgw/v1alpha1`；xDS 仅支持同机 loopback/netns，尚无 mTLS；托管私钥虽以 0600 保存，但仍是未接入 KMS/静态加密和外部 Secret 生命周期的明文文件。这些边界不能描述为 NFR-5 已达成。
+首发仍有明确限制：配置协议名为 `esgw/v1alpha1`；xDS 已支持可选
+TLS/mTLS，但多节点 node id 管理和证书热加载尚未实现；托管私钥与 xDS
+客户端私钥虽要求 0600，仍是未接入 KMS/静态加密的明文文件。发布说明必须
+保留这些披露，完整边界与缓解见 [`security.md`](security.md)。

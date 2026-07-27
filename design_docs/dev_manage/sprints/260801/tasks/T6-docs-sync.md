@@ -29,4 +29,13 @@
 
 ## 进展记录
 
-（待填写）
+- 2026-07-28：`docs/security.md` 已补充 xDS TLS/mTLS 配置、单档语义、
+  换证重启要求，以及托管/xDS 客户端私钥明文落盘的权限、加密卷/tmpfs、
+  备份缓解。Kubernetes 逃生通道按现状写明需自维护 post-renderer/Kustomize/
+  私有 chart 补丁，官方 chart/raw 尚无额外挂载开关。
+- `docs/release.md` 首发检查单已增加已知限制披露；`docs/configuration.md`
+  已补齐六字段表和非 loopback 规则；下发层设计 §1.3/§2.7/§8 已更新为
+  S14 落地形态。
+- `make docs-test`、`go build ./...` 与 T1~T5 目标包回归通过；
+  `make test` 仍有既有 macOS `/proc` 假设失败，另一次 watcher 时序抖动在
+  `go test -count=3 ./internal/conf` 复跑全部通过。T6/A7 完成。

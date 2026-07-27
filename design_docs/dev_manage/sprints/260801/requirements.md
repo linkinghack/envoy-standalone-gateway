@@ -33,4 +33,6 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-进行中——T1~T5 已完成，T6 待执行。
+T1~T6 开发与本地验收已完成；A1~A5、A7 已核验，A6 的本地回归已通过，
+远端 CI 待提交后确认。macOS 全仓单测仍保留既有 `/proc` 平台假设例外，
+不影响 Linux CI。

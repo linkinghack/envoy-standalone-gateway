@@ -64,7 +64,13 @@ deliver:
     listen: 127.0.0.1:18000      # 非 loopback 必须配置 tls，否则启动报错（§2.7）
     nodeID: esgw-node            # §2.3
     ackTimeout: 15s              # NACK 观察窗口（§2.5），不阻塞受理
-    # tls: {certFile, keyFile, clientCAFile}   # P2 预留（NFR-5 / FR-3.6，§2.7）
+    tls:                          # 可选；存在即 ADS 只接受 TLS（§2.7）
+      certFile: /etc/esgw/xds/server.crt
+      keyFile: /etc/esgw/xds/server.key
+      clientCAFile: /etc/esgw/xds/ca.crt       # 可选；存在即强制 mTLS
+      caFile: /etc/esgw/xds/ca.crt             # Envoy 校验 ADS；空时回退 clientCAFile
+      clientCertFile: /etc/esgw/xds/client.crt # Envoy 客户端身份，与 key 成对
+      clientKeyFile: /etc/esgw/xds/client.key
   static:
     outputPath: <data-dir>/envoy/envoy.yaml
 proc:
@@ -166,8 +172,14 @@ EDS 通道： UpdateEndpoints → 副本替换 Endpoints → per-type version �
 
 ### 2.7 监听安全与接入 bootstrap
 
-- 默认绑定 `127.0.0.1:18000` 明文 gRPC：T1/T2 同机、T3 同 Pod localhost，与 RK5 同级处理（loopback 绑定即访问控制）。**硬校验**：`deliver.xds.listen` 配置为非 loopback 地址且未配置 `tls` → esgw 启动报错，拒绝裸奔。
-- 跨主机 xDS（FR-3.6 多节点，P2）强制 mTLS（NFR-5）：配置字段已预留（§1.3），服务端证书 + 客户端 CA 校验，实现随多节点特性专项（DL3）。
+- 默认绑定 `127.0.0.1:18000` 明文 gRPC：T1/T2 同机、T3 同 Pod localhost，与 RK5 同级处理（loopback 绑定即访问控制）。**硬校验**：`deliver.xds.listen` 配置为非 loopback 地址且未配置 `tls` → esgw 启动报错，拒绝裸奔；配置 `tls` 后允许非 loopback。
+- `tls` 存在即 ADS 只接受 TLS（最低 TLS 1.2）；`clientCAFile` 存在即
+  `RequireAndVerifyClientCert`，升级为 mTLS。接入 bootstrap 的
+  `UpstreamTlsContext` 用 `caFile`（为空则 `clientCAFile`）校验服务端，
+  并按 `clientCertFile` / `clientKeyFile` 携带客户端身份。S14 已完成该
+  传输安全能力；FR-3.6 的多节点 node id/snapshot 管理仍属后续专项。
+- v1 不热加载 xDS 证书。服务端身份或客户端 CA 替换后重启 esgw；
+  bootstrap 客户端身份或信任锚替换后重启对应 Envoy，使长连接重新握手。
 - **接入 bootstrap**（xds 模式下 Envoy 唯一的 static 文件）由 M-DELIVER 生成：托管模式落盘 `<data-dir>/envoy/bootstrap-xds.yaml` 并由 M-PROC 拉起；仅下发模式提供 `esgw bootstrap --mode xds` 命令导出等价文件，供用户的外部 Envoy 使用（T2/T3 交付物）。内容骨架：
 
 ```yaml
@@ -469,7 +481,7 @@ type Event struct {
 |---|---|---|
 | DL1 | hot restart 时序参数默认值：`liveTimeout`（拟 30s）、`--drain-time-s` / `--parent-shutdown-time-s` 是否调离 Envoy 默认（600s/900s）至网关场景更短值 | M1 编码期定 |
 | DL2 | static 模式 a 档（文件级动态资源热加载）是否补回：首期按 RK2 收敛为 b 单一路径（§4.2），a 档留待真实使用反馈 | 1.0 前按 static 模式反馈终审 |
-| DL3 | 跨主机 xDS mTLS 方案与多节点 node id 管理细节（§2.7 预留） | 随 FR-3.6（P2）专项设计 |
+| DL3 | ~~跨主机 xDS mTLS 方案~~ **S14 已落地**；剩余多节点 node id 与 per-node snapshot 管理细节 | 剩余部分随 FR-3.6（P2）专项设计 |
 | DL4 | 接管边界：`adoptPolicy` 默认值（拟 `keep`）与"admin 不可达但进程存活"的处置是否需第三档（如强制新的 base-id 并行启动） | M1 编码期定 |
 | DL6 | hot restart 失败回杀后的旧 epoch 边角：监听/admin fd 已移交时旧 epoch 的观测降级处置、以 epoch N+2 重试时共享内存段状态的兼容性 | M1 hot restart 联调期实测定 |
 | DL5 | ~~static 模式 EDS 通道退化路径~~ **已决**：static 模式不提供 EDS 退化通道，端点为发布时刻快照（§3.3，与 260717-5 §5.2 对齐） | 已关闭 |

@@ -9,7 +9,7 @@
 | T3 | 接入 bootstrap `UpstreamTlsContext` + 两处调用点 + golden | 已完成 | T1 |
 | T4 | 测试证书材料扩充（xds-server / xds-client） | 已完成 | — |
 | T5 | xDS mTLS e2e（正向 + 双向负向） | 已完成 | T2、T3、T4 |
-| T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 未开始 | T1~T5 接口冻结后 |
+| T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 已完成 | T1~T5 接口冻结后 |
 
 ## 验证记录
 
@@ -25,6 +25,15 @@
   错误 CA 身份分别以 `certificate required`、`unknown certificate authority`
   被拒，esgw 均记录握手拒绝。`make e2e`、`make e2e-xds` 回归通过；新增
   Makefile target 与独立 CI job，对应 A5 与 A6 本地部分。
+- 2026-07-28 / T6：security/release/configuration 与下发层设计文档同步；
+  私钥明文已知限制、缓解、Kubernetes 非内建外部 Secret 逃生通道、xDS
+  mTLS/换证重启与 DL3 剩余边界均如实记录。`make docs-test`、`go build ./...`
+  及目标包测试通过，对应 A7。
+- 2026-07-28 / 收尾：全仓 `make test` 除既有 macOS `/proc` 假设导致的
+  `internal/proc.TestSupervisorAdoptsVerifiedProcessWithoutSpawn` 外通过；
+  一次 `internal/conf.TestDraftWatcherPollingDetectsChangeAndStops` 时序抖动在
+  `go test -count=3 ./internal/conf` 复跑三轮通过。T1~T6 本地开发与验收
+  完成，远端 CI 待提交后确认。
 
 ## 备注
 
