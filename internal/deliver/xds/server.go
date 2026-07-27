@@ -2,6 +2,7 @@ package xds
 
 import (
 	"context"
+	"crypto/tls"
 	"fmt"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 	resource "github.com/envoyproxy/go-control-plane/pkg/resource/v3"
 	serverv3 "github.com/envoyproxy/go-control-plane/pkg/server/v3"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials"
 
 	"github.com/linkinghack/envoy-standalone-gateway/internal/deliver"
 	"github.com/linkinghack/envoy-standalone-gateway/internal/ir"
@@ -34,6 +36,7 @@ const eventBufSize = 16
 // 更新状态，不调用 Apply，无锁序问题。
 type Server struct {
 	nodeID string
+	tlsCfg *tls.Config
 	log    *slog.Logger
 	cache  cache.SnapshotCache
 
@@ -52,13 +55,15 @@ type Server struct {
 }
 
 // NewServer 构造 xds Server：SnapshotCache 以 ads=true、node 哈希取
-// node.Id（cache.IDHash）构造（§2.1）。log 为 nil 时用 slog.Default()。
-func NewServer(nodeID string, log *slog.Logger) *Server {
+// node.Id（cache.IDHash）构造（§2.1）。tlsCfg 为 nil 时保持明文；
+// log 为 nil 时用 slog.Default()。
+func NewServer(nodeID string, tlsCfg *tls.Config, log *slog.Logger) *Server {
 	if log == nil {
 		log = slog.Default()
 	}
 	return &Server{
 		nodeID:   nodeID,
+		tlsCfg:   tlsCfg,
 		log:      log,
 		cache:    cache.NewSnapshotCache(true, cache.IDHash{}, gcpLogger{log}),
 		status:   deliver.Status{Phase: deliver.PhaseIdle},
@@ -186,7 +191,11 @@ func (s *Server) Serve(ctx context.Context, lis net.Listener) error {
 		StreamRequestFunc: s.onStreamRequest,
 	}
 	xdsHandler := serverv3.NewServer(ctx, s.cache, callbacks)
-	grpcSrv := grpc.NewServer()
+	var opts []grpc.ServerOption
+	if s.tlsCfg != nil {
+		opts = append(opts, grpc.Creds(credentials.NewTLS(s.tlsCfg)))
+	}
+	grpcSrv := grpc.NewServer(opts...)
 	discoveryv3.RegisterAggregatedDiscoveryServiceServer(grpcSrv, xdsHandler)
 
 	errCh := make(chan error, 1)

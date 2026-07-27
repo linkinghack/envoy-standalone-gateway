@@ -82,6 +82,19 @@ func TestAppHTTPConfigurationPublishFlow(t *testing.T) {
 	}
 }
 
+func TestNewAppFailsWhenXDSServerTLSCannotLoad(t *testing.T) {
+	cfg := testConfig("127.0.0.1:18000")
+	cfg.DataDir = t.TempDir()
+	cfg.Deliver.XDS.TLS = &config.XDSTLSConfig{
+		CertFile: filepath.Join(cfg.DataDir, "missing.crt"),
+		KeyFile:  filepath.Join(cfg.DataDir, "missing.key"),
+	}
+	app, err := NewApp(cfg, nil, discardLog())
+	if app != nil || err == nil || !strings.Contains(err.Error(), "core: load xds server TLS") {
+		t.Fatalf("NewApp() = (%v, %v), want xDS TLS load error", app, err)
+	}
+}
+
 func TestNewAppMigratesHistoricalDataDirWithoutOverwritingTruth(t *testing.T) {
 	t.Parallel()
 	dataDir := t.TempDir()

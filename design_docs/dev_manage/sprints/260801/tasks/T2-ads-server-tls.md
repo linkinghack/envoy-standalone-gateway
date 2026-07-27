@@ -29,4 +29,8 @@
 
 ## 进展记录
 
-（待填写）
+- 2026-07-27：新增 `LoadServerTLS`，固定最低 TLS 1.2；配置 `clientCAFile` 时装配 client CA pool 并启用 `RequireAndVerifyClientCert`。
+- 2026-07-27：`xds.Server` 接收可选 `*tls.Config`，`Serve` 仅在非 nil 时向 gRPC 注入 transport credentials，明文默认路径保持原状。
+- 2026-07-27：`core.NewApp` 从 `deliver.xds.tls` 装配服务端 TLS，加载失败以 `core: load xds server TLS` 前缀终止启动并关闭已打开存储。
+- 2026-07-27：覆盖 TLS 配置加载负向、TLS/mTLS 参数、可信/缺失/错误 CA 客户端握手矩阵、TLS server 拒绝明文 ADS、core 启动失败路径。
+- 2026-07-27：沙箱外 `go test -count=1 ./internal/deliver/xds ./internal/core` 通过；`go build ./...` 与 `git diff --check` 通过。

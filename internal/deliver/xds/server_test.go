@@ -122,7 +122,7 @@ func recvTimeout(t *testing.T, stream discoveryv3.AggregatedDiscoveryService_Str
 // version_info == IR.Version。
 func TestApplyServesAllTypes(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestApplyServesAllTypes(t *testing.T) {
 // 客户端收不到新推送（响应计数不前进）；Status 不变、不重发 Applied 事件。
 func TestApplyIdempotentSkip(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -198,7 +198,7 @@ func TestApplyIdempotentSkip(t *testing.T) {
 // snapshot 未被替换（后续请求仍收到原 version）、不自动重推。
 func TestNACK(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -282,7 +282,7 @@ func TestNACK(t *testing.T) {
 
 func TestACKsConfirmEveryRequiredResourceType(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	events, cancelEvents := srv.Events()
 	defer cancelEvents()
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
@@ -323,7 +323,7 @@ func TestACKsConfirmEveryRequiredResourceType(t *testing.T) {
 
 func TestACKConfirmationAdvancesWhenResourceBodiesAreUnchanged(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatal(err)
 	}
@@ -347,7 +347,7 @@ func TestACKConfirmationAdvancesWhenResourceBodiesAreUnchanged(t *testing.T) {
 
 func TestACKConfirmationWaitsForRemovedResourceType(t *testing.T) {
 	xdsIR := compileS1XDS(t)
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestUnknownNodeID(t *testing.T) {
 	xdsIR := compileS1XDS(t)
 	logBuf := &lockedBuffer{}
 	log := slog.New(slog.NewTextHandler(logBuf, nil))
-	srv := NewServer(testNodeID, log)
+	srv := NewServer(testNodeID, nil, log)
 	if err := srv.Apply(context.Background(), xdsIR); err != nil {
 		t.Fatalf("Apply: %v", err)
 	}
@@ -421,7 +421,7 @@ func TestUnknownNodeID(t *testing.T) {
 // stage=assemble、Status.Phase=failed、旧状态不变（此后成功 Apply 可恢复）；
 // 以及 ErrEndpointsUnsupported 哨兵（SD3）与 Applied 事件。
 func TestApplyFailures(t *testing.T) {
-	srv := NewServer(testNodeID, nil)
+	srv := NewServer(testNodeID, nil, nil)
 	events, cancelEvents := srv.Events()
 	defer cancelEvents()
 

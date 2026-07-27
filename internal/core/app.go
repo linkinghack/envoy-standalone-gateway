@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -107,7 +108,14 @@ func NewApp(cfg *config.Config, assets fs.FS, log *slog.Logger) (*App, error) {
 		)
 		deliverer = staticServer
 	} else {
-		xdsServer = xds.NewServer(cfg.Deliver.XDS.NodeID, log)
+		var serverTLSConfig *tls.Config
+		if tlsConfig := cfg.Deliver.XDS.TLS; tlsConfig != nil {
+			serverTLSConfig, err = xds.LoadServerTLS(tlsConfig.CertFile, tlsConfig.KeyFile, tlsConfig.ClientCAFile)
+			if err != nil {
+				return fail(fmt.Errorf("core: load xds server TLS: %w", err))
+			}
+		}
+		xdsServer = xds.NewServer(cfg.Deliver.XDS.NodeID, serverTLSConfig, log)
 		deliverer = xdsServer
 	}
 	if err := deliverer.Apply(context.Background(), output); err != nil {
