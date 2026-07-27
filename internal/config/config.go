@@ -2,6 +2,8 @@ package config
 
 import (
 	"bytes"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -121,8 +123,8 @@ type RestartBackoffConfig struct {
 	GiveUpPer10m int               `json:"giveUpPer10m"`
 }
 
-// XDSConfig 对应 deliver.xds.*。TLS 字段为 P2 预留（下发层 §2.7），
-// 文档列出、代码不加——加了就要实现；当前配置 tls 会因未知字段报错。
+// XDSConfig 对应 deliver.xds.*。TLS 为 nil 时维持明文 loopback 默认行为；
+// 非 nil 时 ADS 仅接受 TLS，ClientCAFile 非空时进一步强制 mTLS（下发层 §2.7）。
 type XDSConfig struct {
 	Listen       string `json:"listen"`
 	NodeID       string `json:"nodeID"`
@@ -131,6 +133,18 @@ type XDSConfig struct {
 	// AckTimeout 复用 internal/protocol.Duration：与协议对象同一套
 	// Go duration 字符串编解码（SD4），避免再造一套时长类型。
 	AckTimeout protocol.Duration `json:"ackTimeout"`
+	TLS        *XDSTLSConfig     `json:"tls"`
+}
+
+// XDSTLSConfig 同时描述 ADS 服务端身份与接入 Envoy 的 TLS 客户端材料。
+// CertFile/KeyFile 属于 ADS 服务端；ClientCertFile/ClientKeyFile 属于 Envoy。
+type XDSTLSConfig struct {
+	CertFile       string `json:"certFile"`
+	KeyFile        string `json:"keyFile"`
+	ClientCAFile   string `json:"clientCAFile"`
+	CAFile         string `json:"caFile"`
+	ClientCertFile string `json:"clientCertFile"`
+	ClientKeyFile  string `json:"clientKeyFile"`
 }
 
 // LoadFile 加载 esgw.yaml：读文件 → strict decode → 填默认值 → 校验。
@@ -276,7 +290,10 @@ func (c *Config) validate() error {
 	if c.Deliver.Mode != ModeXDS && c.Deliver.Mode != ModeStatic {
 		return fmt.Errorf("deliver.mode %q invalid (want %q | %q)", c.Deliver.Mode, ModeXDS, ModeStatic)
 	}
-	if err := validateListen(c.Deliver.XDS.Listen); err != nil {
+	if err := validateXDSTLS(c.Deliver.XDS.TLS); err != nil {
+		return fmt.Errorf("deliver.xds.tls: %w", err)
+	}
+	if err := validateListen(c.Deliver.XDS.Listen, c.Deliver.XDS.TLS != nil); err != nil {
 		return fmt.Errorf("deliver.xds.listen: %w", err)
 	}
 	if err := validateAdminAddress(c.Deliver.XDS.AdminAddress); err != nil {
@@ -355,6 +372,59 @@ func (c *Config) validate() error {
 	return nil
 }
 
+func validateXDSTLS(cfg *XDSTLSConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	if cfg.CertFile == "" {
+		return errors.New("certFile is required when tls is configured")
+	}
+	if cfg.KeyFile == "" {
+		return errors.New("keyFile is required when tls is configured")
+	}
+	if _, err := tls.LoadX509KeyPair(cfg.CertFile, cfg.KeyFile); err != nil {
+		return fmt.Errorf("load certFile/keyFile: %w", err)
+	}
+	if cfg.ClientCAFile != "" {
+		if err := validateCAFile("clientCAFile", cfg.ClientCAFile); err != nil {
+			return err
+		}
+	}
+	if cfg.CAFile != "" {
+		if err := validateCAFile("caFile", cfg.CAFile); err != nil {
+			return err
+		}
+	}
+	if cfg.CAFile == "" && cfg.ClientCAFile == "" {
+		return errors.New("caFile or clientCAFile is required to validate the ADS server certificate")
+	}
+	hasClientCert := cfg.ClientCertFile != ""
+	hasClientKey := cfg.ClientKeyFile != ""
+	if hasClientCert != hasClientKey {
+		return errors.New("clientCertFile and clientKeyFile must be configured together")
+	}
+	if cfg.ClientCAFile != "" && !hasClientCert {
+		return errors.New("clientCertFile and clientKeyFile are required when clientCAFile enables mTLS")
+	}
+	if hasClientCert {
+		if _, err := tls.LoadX509KeyPair(cfg.ClientCertFile, cfg.ClientKeyFile); err != nil {
+			return fmt.Errorf("load clientCertFile/clientKeyFile: %w", err)
+		}
+	}
+	return nil
+}
+
+func validateCAFile(field, path string) error {
+	pem, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read %s %q: %w", field, path, err)
+	}
+	if !x509.NewCertPool().AppendCertsFromPEM(pem) {
+		return fmt.Errorf("%s %q does not contain a parseable PEM certificate", field, path)
+	}
+	return nil
+}
+
 func normalizeStrings(values []string) []string {
 	if len(values) == 0 {
 		return nil
@@ -402,10 +472,9 @@ func validateAPIListen(listen string) error {
 	return nil
 }
 
-// validateListen 监听安全硬校验（下发层 §2.7，A7 管理面侧）：listen 必须
-// 可解析为 host:port 且 host 为 loopback。tls 本冲刺不存在（P2 预留），
-// 故一切非 loopback listen 均拒绝。
-func validateListen(listen string) error {
+// validateListen 监听安全硬校验（下发层 §2.7）：明文仅允许 loopback；
+// tls 启用后允许显式非 loopback、主机名与全部网卡监听。
+func validateListen(listen string, tlsEnabled bool) error {
 	host, port, err := net.SplitHostPort(listen)
 	if err != nil {
 		return fmt.Errorf("%q is not a valid host:port address: %v", listen, err)
@@ -413,9 +482,12 @@ func validateListen(listen string) error {
 	if err := validatePort(port); err != nil {
 		return err
 	}
+	if tlsEnabled {
+		return nil
+	}
 	switch host {
 	case "":
-		return fmt.Errorf("%q listens on all interfaces: non-loopback listen requires tls (reserved for P2), use a loopback address such as %q", listen, DefaultListen)
+		return fmt.Errorf("%q listens on all interfaces: non-loopback listen requires deliver.xds.tls, use a loopback address such as %q", listen, DefaultListen)
 	case "localhost":
 		// 取舍：localhost 按 loopback 接受（本机解析语义稳定，拒绝它对
 		// 同机部署不友好）；其余主机名无法静态判定，一律拒绝。
@@ -423,10 +495,10 @@ func validateListen(listen string) error {
 	default:
 		addr, err := netip.ParseAddr(host)
 		if err != nil {
-			return fmt.Errorf("host %q is not an IP literal (only loopback IPs and \"localhost\" are accepted)", host)
+			return fmt.Errorf("host %q is not a loopback IP literal: non-loopback listen requires deliver.xds.tls", host)
 		}
 		if !addr.IsLoopback() {
-			return fmt.Errorf("%q is not a loopback address: non-loopback listen requires tls (reserved for P2)", listen)
+			return fmt.Errorf("%q is not a loopback address: non-loopback listen requires deliver.xds.tls", listen)
 		}
 		return nil
 	}

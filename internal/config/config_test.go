@@ -48,6 +48,22 @@ func defaultConfig() *Config {
 }
 
 func TestLoadFile(t *testing.T) {
+	certDir, err := filepath.Abs("../../testdata/certs")
+	if err != nil {
+		t.Fatalf("resolve test certificate directory: %v", err)
+	}
+	serverCert := filepath.Join(certDir, "www.crt")
+	serverKey := filepath.Join(certDir, "www.key")
+	mismatchedKey := filepath.Join(certDir, "blog.key")
+	caFile := filepath.Join(certDir, "ca.crt")
+	clientCAFile := filepath.Join(certDir, "client-ca.crt")
+	clientCert := filepath.Join(certDir, "client.crt")
+	clientKey := filepath.Join(certDir, "client.key")
+	invalidCAFile := filepath.Join(t.TempDir(), "invalid-ca.pem")
+	if err := os.WriteFile(invalidCAFile, []byte("not a certificate\n"), 0o600); err != nil {
+		t.Fatalf("write invalid CA fixture: %v", err)
+	}
+
 	tests := []struct {
 		name    string
 		content string // 写入临时文件的内容
@@ -166,9 +182,78 @@ deliver:
 			wantErr: `unknown field "killUnknown"`,
 		},
 		{
-			name:    "未知嵌套字段报错（deliver.xds.tls 为 P2 预留）",
-			content: "deliver:\n  xds:\n    tls:\n      certFile: /etc/esgw/xds.crt\n",
-			wantErr: `unknown field "tls"`,
+			name: "tls 全字段 strict decode 通过且非 loopback 放行",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    listen: 0.0.0.0:18000
+    tls:
+      certFile: %q
+      keyFile: %q
+      clientCAFile: %q
+      caFile: %q
+      clientCertFile: %q
+      clientKeyFile: %q
+`, serverCert, serverKey, clientCAFile, caFile, clientCert, clientKey),
+			want: func() *Config {
+				c := defaultConfig()
+				c.Deliver.XDS.Listen = "0.0.0.0:18000"
+				c.Deliver.XDS.TLS = &XDSTLSConfig{
+					CertFile: serverCert, KeyFile: serverKey, ClientCAFile: clientCAFile,
+					CAFile: caFile, ClientCertFile: clientCert, ClientKeyFile: clientKey,
+				}
+				return c
+			}(),
+		},
+		{
+			name: "tls 部分字段（服务端 TLS）strict decode 通过且 loopback 合法",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+`, serverCert, serverKey, caFile),
+			want: func() *Config {
+				c := defaultConfig()
+				c.Deliver.XDS.TLS = &XDSTLSConfig{CertFile: serverCert, KeyFile: serverKey, CAFile: caFile}
+				return c
+			}(),
+		},
+		{
+			name: "mTLS 允许 clientCAFile 同时作为 Envoy 信任锚",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      clientCAFile: %q
+      clientCertFile: %q
+      clientKeyFile: %q
+`, serverCert, serverKey, clientCAFile, clientCert, clientKey),
+			want: func() *Config {
+				c := defaultConfig()
+				c.Deliver.XDS.TLS = &XDSTLSConfig{
+					CertFile: serverCert, KeyFile: serverKey, ClientCAFile: clientCAFile,
+					ClientCertFile: clientCert, ClientKeyFile: clientKey,
+				}
+				return c
+			}(),
+		},
+		{
+			name: "tls 未知子字段 strict decode 拒绝",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+      minimumVersion: "1.3"
+`, serverCert, serverKey, caFile),
+			wantErr: `unknown field "minimumVersion"`,
 		},
 		{
 			name:    "多文档报错（esgw.yaml 为单文档）",
@@ -192,22 +277,40 @@ deliver:
 		{
 			name:    "非 loopback listen 拒绝：0.0.0.0",
 			content: "deliver:\n  xds:\n    listen: 0.0.0.0:18000\n",
-			wantErr: "reserved for P2",
+			wantErr: "deliver.xds.tls",
 		},
 		{
 			name:    "非 loopback listen 拒绝：具体外网 IP",
 			content: "deliver:\n  xds:\n    listen: 192.168.1.10:18000\n",
-			wantErr: "reserved for P2",
+			wantErr: "deliver.xds.tls",
 		},
 		{
 			name:    "非 loopback listen 拒绝：空 host 即全部网卡",
 			content: "deliver:\n  xds:\n    listen: \":18000\"\n",
-			wantErr: "reserved for P2",
+			wantErr: "deliver.xds.tls",
 		},
 		{
 			name:    "非 loopback listen 拒绝：非 IP 字面量主机名无法静态判定",
 			content: "deliver:\n  xds:\n    listen: gw.internal:18000\n",
-			wantErr: "not an IP literal",
+			wantErr: "deliver.xds.tls",
+		},
+		{
+			name: "tls 放行非 loopback 主机名",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    listen: gw.internal:18000
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+`, serverCert, serverKey, caFile),
+			want: func() *Config {
+				c := defaultConfig()
+				c.Deliver.XDS.Listen = "gw.internal:18000"
+				c.Deliver.XDS.TLS = &XDSTLSConfig{CertFile: serverCert, KeyFile: serverKey, CAFile: caFile}
+				return c
+			}(),
 		},
 		{
 			name:    "loopback 边界：127.0.0.0/8 全段接受",
@@ -236,6 +339,130 @@ deliver:
 			name:    "listen 缺端口不可解析",
 			content: "deliver:\n  xds:\n    listen: 127.0.0.1\n",
 			wantErr: "not a valid host:port",
+		},
+		{
+			name:    "tls 缺 certFile",
+			content: fmt.Sprintf("deliver:\n  xds:\n    tls:\n      keyFile: %q\n      caFile: %q\n", serverKey, caFile),
+			wantErr: "certFile is required",
+		},
+		{
+			name:    "tls 缺 keyFile",
+			content: fmt.Sprintf("deliver:\n  xds:\n    tls:\n      certFile: %q\n      caFile: %q\n", serverCert, caFile),
+			wantErr: "keyFile is required",
+		},
+		{
+			name: "tls cert/key 不配对",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+`, serverCert, mismatchedKey, caFile),
+			wantErr: "private key does not match public key",
+		},
+		{
+			name: "tls cert 文件不可读",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+`, filepath.Join(certDir, "missing.crt"), serverKey, caFile),
+			wantErr: "no such file",
+		},
+		{
+			name: "tls CA PEM 不可解析",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+`, serverCert, serverKey, invalidCAFile),
+			wantErr: "does not contain a parseable PEM certificate",
+		},
+		{
+			name: "mTLS client CA PEM 不可解析",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      clientCAFile: %q
+      clientCertFile: %q
+      clientKeyFile: %q
+`, serverCert, serverKey, invalidCAFile, clientCert, clientKey),
+			wantErr: "clientCAFile",
+		},
+		{
+			name: "tls 缺少 Envoy 信任锚",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+`, serverCert, serverKey),
+			wantErr: "caFile or clientCAFile is required",
+		},
+		{
+			name: "mTLS 缺客户端身份",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      clientCAFile: %q
+      caFile: %q
+`, serverCert, serverKey, clientCAFile, caFile),
+			wantErr: "clientCertFile and clientKeyFile are required",
+		},
+		{
+			name: "客户端证书缺 keyFile",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+      clientCertFile: %q
+`, serverCert, serverKey, caFile, clientCert),
+			wantErr: "clientCertFile and clientKeyFile must be configured together",
+		},
+		{
+			name: "客户端私钥缺 certFile",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+      clientKeyFile: %q
+`, serverCert, serverKey, caFile, clientKey),
+			wantErr: "clientCertFile and clientKeyFile must be configured together",
+		},
+		{
+			name: "客户端 cert/key 不配对",
+			content: fmt.Sprintf(`
+deliver:
+  xds:
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+      clientCertFile: %q
+      clientKeyFile: %q
+`, serverCert, serverKey, caFile, clientCert, mismatchedKey),
+			wantErr: "private key does not match public key",
 		},
 		{
 			name:    "adminAddress 形态非法：非 unix:/// 前缀的相对 socket 路径",

@@ -41,4 +41,7 @@ esgw.yaml 支持 `deliver.xds.tls.{certFile,keyFile,clientCAFile,caFile,clientCe
 
 ## 进展记录
 
-（待填写）
+- 2026-07-27：新增 `XDSTLSConfig` 六字段与 `XDSConfig.TLS` 指针，strict decode 已覆盖全字段、部分字段和未知子字段。
+- 2026-07-27：配置加载期完成服务端/客户端证书密钥配对解析、CA PEM 解析、信任锚和 mTLS 客户端身份约束校验。
+- 2026-07-27：`validateListen` 演进为 `(listen, tlsEnabled)`；明文非 loopback 继续拒绝，启用 TLS 后放行全部网卡、非 loopback IP 和主机名，loopback 两种模式均合法。
+- 2026-07-27：`go test -count=1 ./internal/config/` 通过；沙箱外 `go test -count=1 ./...` 除既有 macOS `/proc` 假设导致的 `internal/proc.TestSupervisorAdoptsVerifiedProcessWithoutSpawn` 外其余包通过；`git diff --check` 通过。

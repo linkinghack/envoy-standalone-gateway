@@ -4,7 +4,7 @@
 
 | Task | 内容 | 状态 | 依赖 |
 |---|---|---|---|
-| T1 | 配置 schema：`deliver.xds.tls` + 校验 + 非 loopback 放行 | 未开始 | — |
+| T1 | 配置 schema：`deliver.xds.tls` + 校验 + 非 loopback 放行 | 已完成 | — |
 | T2 | ADS server TLS credentials 与握手测试 | 未开始 | T1 |
 | T3 | 接入 bootstrap `UpstreamTlsContext` + 两处调用点 + golden | 未开始 | T1 |
 | T4 | 测试证书材料扩充（xds-server / xds-client） | 未开始 | — |
@@ -13,7 +13,7 @@
 
 ## 验证记录
 
-（待开发过程填写：各 task 的单测/golden/e2e 结果与 CI 状态。）
+- 2026-07-27 / T1：`go test -count=1 ./internal/config/` 通过；沙箱外全仓复核仅剩既有 macOS `/proc` 假设导致的 `internal/proc.TestSupervisorAdoptsVerifiedProcessWithoutSpawn` 失败，其余包通过；`git diff --check` 通过。配置 schema、证书/CA 前置校验及 TLS 条件化非 loopback 放行已落地，对应 A1、A2。
 
 ## 备注
 
