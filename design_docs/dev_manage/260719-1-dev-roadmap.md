@@ -39,6 +39,7 @@ architecture §8 计划的全部 7 份模块详细设计已完成并交叉互认
 | **S10 (260728)** | M2 | 版本、发布与统计控制台 | 双向编辑、发布中心、历史/diff/回滚、流量概览与 route/cluster 统计 | M2 完成计划、控制台/状态设计 | S9；✅ 已完成（2026-07-24，T1~T7、A1~A8 全通过，[任务追踪](sprints/260728/plan_todos_trace.md)） |
 | **S11 (260729)** | M2 | Kubernetes 与可观测交付 | in-cluster discovery、Service 候选、T3a manifests/Helm、Prometheus 机器采集 | M2 完成计划、k8s disco 设计 | S10；✅ 已完成（2026-07-24，T1~T7、A1~A8 全通过，Kubernetes 1.33.12/1.34.8 真实链路，[任务追踪](sprints/260729/plan_todos_trace.md)） |
 | **S12 (260730)** | M2 | 1.0 稳定化与收口 | P1 证据矩阵、迁移/回滚、安全/资源、真实集群矩阵与首发发行物 | M2 完成计划 | S9–S11；✅ 已完成（2026-07-24，T1~T6、A1~A8 全通过；NFR-5 未达成且未执行正式发布，[任务追踪](sprints/260730/plan_todos_trace.md)） |
+| **S13 (260731)** | — | 控制台操作台重设计与 CI 恢复 | 操作台重设计、CI 门禁修复 | — | S12；✅ 已完成（2026-07-26，T1~T9 全部完成，CI 15/15 job 绿，[任务追踪](sprints/260731/plan_todos_trace.md)） |
 
 依赖说明：S3 与 S2 可并行（都只依赖 S1 的 IR 契约）；S7 与 S4~S6 可并行。单人/单 agent 顺序推进则按表序执行。
 
