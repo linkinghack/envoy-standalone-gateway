@@ -56,7 +56,10 @@ for v in $versions; do
 		printf '  validate %-50s ' "$c"
 		# --network none：validate 不需要网络。docker cp 接受 tar stdin，既
 		# 避开 Docker Desktop/WSL bind mount，又保留相对证书路径布局。
-		container=$(docker create --network none -w /workspace "$image" --mode validate -c "$c")
+		# docker cp 保留生成器写出的 0600 私钥权限；绕过会降权到 envoy
+		# 用户的镜像 entrypoint，让纯配置校验能覆盖“刚执行 gen.go”的路径。
+		container=$(docker create --user root --entrypoint /usr/local/bin/envoy \
+			--network none -w /workspace "$image" --mode validate -c "$c")
 		if tar -cf - testdata | docker cp - "$container:/workspace" \
 			&& docker start -a "$container" >"$log" 2>&1; then
 			echo "OK"

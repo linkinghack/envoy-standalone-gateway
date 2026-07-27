@@ -6,9 +6,11 @@
 //
 //	go run testdata/certs/gen.go
 //
-// 产物：一个自签测试 CA（ca.crt）与四张由该 CA 签发的服务器证书：
+// 产物：一个自签测试 CA（ca.crt）与五张由该 CA 签发的服务器证书：
 // www/blog/api（SAN 各为对应 example.com 域名）与 wildcard（SAN *.example.com，
-// 通配例）；另有 client-ca.crt 与其签发的 client.crt/client.key，用于下游 mTLS。
+// 通配例），以及 xds-server（SAN esgw-xds.test + 127.0.0.1）；同一 CA 还签发
+// xds-client 客户端身份。另有 client-ca.crt 与其签发的 client.crt/client.key，
+// 用于下游 mTLS。
 // 密钥每次运行随机生成；仓库提交的是运行产物，golden 快照只引用
 // 证书路径与 SAN 提取结果，不依赖密钥内容。
 package main
@@ -22,6 +24,7 @@ import (
 	"encoding/pem"
 	"fmt"
 	"math/big"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -48,8 +51,12 @@ func main() {
 		key, cert := mustServer(caCert, caKey, s.dns, int64(i+2))
 		writeCert(cert, key, s.name)
 	}
+	xdsServerKey, xdsServerCert := mustXDSServer(caCert, caKey)
+	writeCert(xdsServerCert, xdsServerKey, "xds-server")
+	xdsClientKey, xdsClientCert := mustClient(caCert, caKey, "esgw-xds-client", 7)
+	writeCert(xdsClientCert, xdsClientKey, "xds-client")
 	generateClientIdentity()
-	fmt.Println("testdata/certs: CA + 4 server certificates + client identity generated")
+	fmt.Println("testdata/certs: CA + 5 server certificates + 2 client identities generated")
 }
 
 func mustCA() (*ecdsa.PrivateKey, *x509.Certificate) {
@@ -78,20 +85,40 @@ func mustNamedCA(commonName string, serial int64) (*ecdsa.PrivateKey, *x509.Cert
 func generateClientIdentity() {
 	caKey, caCert := mustNamedCA("esgw-test-client-ca", 100)
 	writeCert(caCert, nil, "client-ca")
-	key, cert := mustClient(caCert, caKey)
+	key, cert := mustClient(caCert, caKey, "esgw-test-client", 101)
 	writeCert(cert, key, "client")
 }
 
-func mustClient(ca *x509.Certificate, caKey *ecdsa.PrivateKey) (*ecdsa.PrivateKey, *x509.Certificate) {
+func mustClient(ca *x509.Certificate, caKey *ecdsa.PrivateKey, commonName string, serial int64) (*ecdsa.PrivateKey, *x509.Certificate) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	must(err)
 	tpl := &x509.Certificate{
-		SerialNumber: big.NewInt(101),
-		Subject:      pkix.Name{CommonName: "esgw-test-client"},
+		SerialNumber: big.NewInt(serial),
+		Subject:      pkix.Name{CommonName: commonName},
 		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 		NotAfter:     time.Date(2046, 1, 1, 0, 0, 0, 0, time.UTC),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, ca, &key.PublicKey, caKey)
+	must(err)
+	cert, err := x509.ParseCertificate(der)
+	must(err)
+	return key, cert
+}
+
+func mustXDSServer(ca *x509.Certificate, caKey *ecdsa.PrivateKey) (*ecdsa.PrivateKey, *x509.Certificate) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	must(err)
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(6),
+		Subject:      pkix.Name{CommonName: "esgw-xds.test"},
+		DNSNames:     []string{"esgw-xds.test"},
+		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2046, 1, 1, 0, 0, 0, 0, time.UTC),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tpl, ca, &key.PublicKey, caKey)
 	must(err)

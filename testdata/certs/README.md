@@ -10,6 +10,8 @@
 | `blog.crt` / `blog.key` | SAN `blog.example.com`，CA 签发；S1 场景 blog 站点 |
 | `api.crt` / `api.key` | SAN `api.example.com`，CA 签发；S2 场景入口 |
 | `wildcard.crt` / `wildcard.key` | SAN `*.example.com`（通配例），CA 签发；备后续通配域名用例 |
+| `xds-server.crt` / `xds-server.key` | CA 签发、仅含 ServerAuth EKU；SAN `esgw-xds.test` 与 IP `127.0.0.1` |
+| `xds-client.crt` / `xds-client.key` | CA 签发、仅含 ClientAuth EKU；xDS mTLS 测试客户端身份 |
 | `client-ca.crt` | 下游 mTLS 专用 CA（CN=`esgw-test-client-ca`） |
 | `client.crt` / `client.key` | client CA 签发且仅含 ClientAuth EKU 的可信测试客户端身份 |
 

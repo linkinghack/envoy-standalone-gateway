@@ -25,4 +25,12 @@
 
 ## 进展记录
 
-（待填写）
+- 2026-07-28：生成器新增同一 `ca.crt` 签发的 `xds-server`（ServerAuth，SAN
+  `esgw-xds.test` + `127.0.0.1`）与 `xds-client`（ClientAuth）证书/私钥，
+  README 清单已同步。
+- 执行全套重生成后发现 `docker cp` 会保留私钥 0600，而官方 Envoy 镜像入口
+  会降权到 UID 101，导致矩阵误报 `incomplete private key`；校验脚本现绕过
+  降权入口，以 root 直接执行纯配置校验，覆盖“生成后立即校验”的可复现路径。
+- `openssl verify -CAfile testdata/certs/ca.crt` 对两张新证书均通过，EKU/SAN
+  与任务契约一致；`make validate-matrix` 在 Envoy 1.37.5/1.38.3/1.39.0
+  共 30 个组合全部通过。T4 完成。
