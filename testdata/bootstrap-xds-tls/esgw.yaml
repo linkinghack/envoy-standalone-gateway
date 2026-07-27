@@ -1,0 +1,15 @@
+# xDS mTLS bootstrap golden. Paths remain repository-relative for stable output.
+deliver:
+  mode: xds
+  xds:
+    listen: 0.0.0.0:18000
+    nodeID: esgw-node
+    nodeCluster: esgw
+    adminAddress: unix:///var/run/esgw/envoy-admin.sock
+    tls:
+      certFile: testdata/certs/www.crt
+      keyFile: testdata/certs/www.key
+      clientCAFile: testdata/certs/client-ca.crt
+      caFile: testdata/certs/ca.crt
+      clientCertFile: testdata/certs/client.crt
+      clientKeyFile: testdata/certs/client.key

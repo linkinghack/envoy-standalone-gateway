@@ -208,6 +208,17 @@ func TestAppCompositionMatrix(t *testing.T) {
 			cfg.Deliver.XDS.AdminAddress = "unix:///tmp/esgw-matrix-admin.sock"
 			cfg.Deliver.Static.OutputPath = filepath.Join(cfg.DataDir, "envoy", "envoy.yaml")
 			cfg.Proc.Enabled = tc.managed
+			if tc.managed && tc.mode == config.ModeXDS {
+				certDir, err := filepath.Abs("../../testdata/certs")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg.Deliver.XDS.TLS = &config.XDSTLSConfig{
+					CertFile: filepath.Join(certDir, "www.crt"), KeyFile: filepath.Join(certDir, "www.key"),
+					CAFile: filepath.Join(certDir, "ca.crt"), ClientCertFile: filepath.Join(certDir, "client.crt"),
+					ClientKeyFile: filepath.Join(certDir, "client.key"),
+				}
+			}
 			configDir := filepath.Join(cfg.DataDir, "config.d")
 			if err := os.MkdirAll(configDir, 0o700); err != nil {
 				t.Fatal(err)
@@ -230,8 +241,15 @@ func TestAppCompositionMatrix(t *testing.T) {
 				t.Fatal("discovery composition is missing")
 			}
 			if tc.managed && tc.mode == config.ModeXDS {
-				if _, err := os.Stat(filepath.Join(cfg.DataDir, "envoy", "bootstrap.yaml")); err != nil {
+				bootstrapPath := filepath.Join(cfg.DataDir, "envoy", "bootstrap.yaml")
+				payload, err := os.ReadFile(bootstrapPath)
+				if err != nil {
 					t.Fatalf("managed xDS bootstrap: %v", err)
+				}
+				if !strings.Contains(string(payload), "envoy.transport_sockets.tls") ||
+					!strings.Contains(string(payload), cfg.Deliver.XDS.TLS.ClientCertFile) ||
+					!strings.Contains(string(payload), cfg.Deliver.XDS.TLS.CAFile) {
+					t.Fatalf("managed xDS TLS bootstrap missing configured material:\n%s", payload)
 				}
 			}
 			if tc.mode == config.ModeStatic {

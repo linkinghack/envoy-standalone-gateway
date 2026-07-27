@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -84,6 +85,34 @@ func TestBootstrapStdoutDefault(t *testing.T) {
 	}
 	if !strings.Contains(stdout, "dynamic_resources:") {
 		t.Fatalf("artifact not written to stdout:\n%s", stdout)
+	}
+}
+
+func TestBootstrapTLS(t *testing.T) {
+	certDir, err := filepath.Abs("../../testdata/certs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := writeESGWYAML(t, fmt.Sprintf(`
+deliver:
+  xds:
+    listen: 127.0.0.1:18000
+    adminAddress: 127.0.0.1:9901
+    tls:
+      certFile: %q
+      keyFile: %q
+      caFile: %q
+      clientCertFile: %q
+      clientKeyFile: %q
+`, filepath.Join(certDir, "www.crt"), filepath.Join(certDir, "www.key"), filepath.Join(certDir, "ca.crt"), filepath.Join(certDir, "client.crt"), filepath.Join(certDir, "client.key")))
+	code, stdout, stderr := runCLI(t, "bootstrap", "-c", cfg)
+	if code != 0 {
+		t.Fatalf("exit = %d, stderr:\n%s", code, stderr)
+	}
+	for _, want := range []string{"envoy.transport_sockets.tls", filepath.Join(certDir, "ca.crt"), filepath.Join(certDir, "client.crt")} {
+		if !strings.Contains(stdout, want) {
+			t.Fatalf("TLS bootstrap missing %q:\n%s", want, stdout)
+		}
 	}
 }
 

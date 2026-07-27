@@ -53,6 +53,7 @@ func runBootstrap(args []string, stdout, stderr io.Writer) int {
 		NodeCluster:  cfg.Deliver.XDS.NodeCluster,
 		XDSListen:    cfg.Deliver.XDS.Listen,
 		AdminAddress: cfg.Deliver.XDS.AdminAddress,
+		TLS:          bootstrapTLSOpts(cfg.Deliver.XDS.TLS),
 	})
 	if err != nil {
 		eprintf(stderr, "error: render bootstrap: %v\n", err)
@@ -64,4 +65,15 @@ func runBootstrap(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+func bootstrapTLSOpts(cfg *config.XDSTLSConfig) *xds.BootstrapTLSOpts {
+	if cfg == nil {
+		return nil
+	}
+	caFile := cfg.CAFile
+	if caFile == "" {
+		caFile = cfg.ClientCAFile
+	}
+	return &xds.BootstrapTLSOpts{CertFile: cfg.ClientCertFile, KeyFile: cfg.ClientKeyFile, CAFile: caFile}
 }

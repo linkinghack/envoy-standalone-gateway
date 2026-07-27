@@ -394,6 +394,7 @@ func buildSupervisor(cfg *config.Config, probe proc.Probe, log *slog.Logger) (*p
 		payload, renderErr := xds.RenderBootstrap(xds.BootstrapOpts{
 			NodeID: cfg.Deliver.XDS.NodeID, NodeCluster: cfg.Deliver.XDS.NodeCluster,
 			XDSListen: cfg.Deliver.XDS.Listen, AdminAddress: cfg.Deliver.XDS.AdminAddress,
+			TLS: xdsBootstrapTLSOpts(cfg.Deliver.XDS.TLS),
 		})
 		if renderErr != nil {
 			return nil, fmt.Errorf("core: render managed xDS bootstrap: %w", renderErr)
@@ -413,6 +414,17 @@ func buildSupervisor(cfg *config.Config, probe proc.Probe, log *slog.Logger) (*p
 			ResetAfter: backoff.ResetAfter.Duration, GiveUp: backoff.GiveUpPer10m,
 		},
 	}, proc.OSRunner{LauncherPath: launcherPath}, probe, log)
+}
+
+func xdsBootstrapTLSOpts(cfg *config.XDSTLSConfig) *xds.BootstrapTLSOpts {
+	if cfg == nil {
+		return nil
+	}
+	caFile := cfg.CAFile
+	if caFile == "" {
+		caFile = cfg.ClientCAFile
+	}
+	return &xds.BootstrapTLSOpts{CertFile: cfg.ClientCertFile, KeyFile: cfg.ClientKeyFile, CAFile: caFile}
 }
 
 func staticAdminSocket(address string) string {

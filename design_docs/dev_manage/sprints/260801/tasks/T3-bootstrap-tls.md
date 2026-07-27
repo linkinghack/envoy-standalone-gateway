@@ -26,4 +26,8 @@
 
 ## 进展记录
 
-（待填写）
+- 2026-07-27：`BootstrapOpts` 增加可选 `BootstrapTLSOpts`；TLS 启用时为 `esgw_xds` cluster 渲染 `envoy.transport_sockets.tls` 与 `UpstreamTlsContext`。
+- 2026-07-27：server-auth-only TLS 仅渲染 trusted CA；mTLS 额外渲染独立的客户端证书/私钥文件，且库入口校验 CA 必填和客户端身份成对约束。
+- 2026-07-27：`esgw bootstrap` 与 `core.buildSupervisor` 均按 `caFile ?? clientCAFile` 和 `clientCertFile/clientKeyFile` 装配；CLI 与托管路径测试均断言 TLS 材料进入产物。
+- 2026-07-27：新增 `testdata/bootstrap-xds-tls` golden；既有 `bootstrap-xds` 明文 golden 字节不变，PGV/确定性渲染管线保持原状。
+- 2026-07-27：沙箱外 `go test -count=1 ./internal/deliver/xds ./internal/golden ./cmd/esgw ./internal/core` 通过；`go build ./...` 与 `git diff --check` 通过。

@@ -12,6 +12,7 @@ import (
 	clusterv3 "github.com/envoyproxy/go-control-plane/envoy/config/cluster/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	endpointv3 "github.com/envoyproxy/go-control-plane/envoy/config/endpoint/v3"
+	tlsv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/transport_sockets/tls/v3"
 	upstreamhttpv3 "github.com/envoyproxy/go-control-plane/envoy/extensions/upstreams/http/v3"
 	"google.golang.org/protobuf/types/known/anypb"
 	"google.golang.org/protobuf/types/known/durationpb"
@@ -40,6 +41,15 @@ type BootstrapOpts struct {
 	NodeCluster  string // node.cluster（默认 esgw）
 	XDSListen    string // esgw ADS 地址（host:port；loopback 校验归 config 层，这里只做形态解析）
 	AdminAddress string // unix:///<path> 或 host:port（SD5）
+	TLS          *BootstrapTLSOpts
+}
+
+// BootstrapTLSOpts describes the Envoy-side identity and ADS trust anchor.
+// CertFile/KeyFile may be empty for server-auth-only TLS; CAFile is required.
+type BootstrapTLSOpts struct {
+	CertFile string
+	KeyFile  string
+	CAFile   string
 }
 
 // RenderBootstrap 渲染接入 bootstrap（下发层 §2.7：xds 模式下 Envoy 唯一的
@@ -109,6 +119,33 @@ func buildBootstrap(opts BootstrapOpts) (*bootstrapv3.Bootstrap, error) {
 		return nil, fmt.Errorf("bootstrap: marshal HttpProtocolOptions: %w", err)
 	}
 
+	xdsCluster := &clusterv3.Cluster{
+		Name:                 XDSClusterName,
+		ClusterDiscoveryType: &clusterv3.Cluster_Type{Type: clusterv3.Cluster_STATIC},
+		ConnectTimeout:       durationpb.New(xdsConnectTimeout),
+		LbPolicy:             clusterv3.Cluster_ROUND_ROBIN,
+		TypedExtensionProtocolOptions: map[string]*anypb.Any{
+			"envoy.extensions.upstreams.http.v3.HttpProtocolOptions": h2,
+		},
+		LoadAssignment: &endpointv3.ClusterLoadAssignment{
+			ClusterName: XDSClusterName,
+			Endpoints: []*endpointv3.LocalityLbEndpoints{{
+				LbEndpoints: []*endpointv3.LbEndpoint{{
+					HostIdentifier: &endpointv3.LbEndpoint_Endpoint{
+						Endpoint: &endpointv3.Endpoint{Address: xdsAddr},
+					},
+				}},
+			}},
+		},
+	}
+	if opts.TLS != nil {
+		transportSocket, err := buildBootstrapTransportSocket(opts.TLS)
+		if err != nil {
+			return nil, err
+		}
+		xdsCluster.TransportSocket = transportSocket
+	}
+
 	return &bootstrapv3.Bootstrap{
 		Node:  &corev3.Node{Id: nodeID, Cluster: nodeCluster},
 		Admin: &bootstrapv3.Admin{Address: admin},
@@ -126,25 +163,41 @@ func buildBootstrap(opts BootstrapOpts) (*bootstrapv3.Bootstrap, error) {
 			LdsConfig: adsConfigSource(),
 		},
 		StaticResources: &bootstrapv3.Bootstrap_StaticResources{
-			Clusters: []*clusterv3.Cluster{{
-				Name:                 XDSClusterName,
-				ClusterDiscoveryType: &clusterv3.Cluster_Type{Type: clusterv3.Cluster_STATIC},
-				ConnectTimeout:       durationpb.New(xdsConnectTimeout),
-				LbPolicy:             clusterv3.Cluster_ROUND_ROBIN,
-				TypedExtensionProtocolOptions: map[string]*anypb.Any{
-					"envoy.extensions.upstreams.http.v3.HttpProtocolOptions": h2,
+			Clusters: []*clusterv3.Cluster{xdsCluster},
+		},
+	}, nil
+}
+
+func buildBootstrapTransportSocket(opts *BootstrapTLSOpts) (*corev3.TransportSocket, error) {
+	if opts.CAFile == "" {
+		return nil, fmt.Errorf("bootstrap: TLS CAFile is required")
+	}
+	if (opts.CertFile == "") != (opts.KeyFile == "") {
+		return nil, fmt.Errorf("bootstrap: TLS CertFile and KeyFile must be configured together")
+	}
+	common := &tlsv3.CommonTlsContext{
+		ValidationContextType: &tlsv3.CommonTlsContext_ValidationContext{
+			ValidationContext: &tlsv3.CertificateValidationContext{
+				TrustedCa: &corev3.DataSource{
+					Specifier: &corev3.DataSource_Filename{Filename: opts.CAFile},
 				},
-				LoadAssignment: &endpointv3.ClusterLoadAssignment{
-					ClusterName: XDSClusterName,
-					Endpoints: []*endpointv3.LocalityLbEndpoints{{
-						LbEndpoints: []*endpointv3.LbEndpoint{{
-							HostIdentifier: &endpointv3.LbEndpoint_Endpoint{
-								Endpoint: &endpointv3.Endpoint{Address: xdsAddr},
-							},
-						}},
-					}},
-				},
-			}},
+			},
+		},
+	}
+	if opts.CertFile != "" {
+		common.TlsCertificates = []*tlsv3.TlsCertificate{{
+			CertificateChain: &corev3.DataSource{Specifier: &corev3.DataSource_Filename{Filename: opts.CertFile}},
+			PrivateKey:       &corev3.DataSource{Specifier: &corev3.DataSource_Filename{Filename: opts.KeyFile}},
+		}}
+	}
+	typedConfig, err := anypb.New(&tlsv3.UpstreamTlsContext{CommonTlsContext: common})
+	if err != nil {
+		return nil, fmt.Errorf("bootstrap: marshal UpstreamTlsContext: %w", err)
+	}
+	return &corev3.TransportSocket{
+		Name: "envoy.transport_sockets.tls",
+		ConfigType: &corev3.TransportSocket_TypedConfig{
+			TypedConfig: typedConfig,
 		},
 	}, nil
 }

@@ -8,6 +8,8 @@
 //	testdata/<case>/want-xds.json    xds 模式产物快照（deliver.SnapshotJSON）
 //	testdata/bootstrap-xds/esgw.yaml          接入 bootstrap 输入（S2 T4）
 //	testdata/bootstrap-xds/want-bootstrap.yaml 接入 bootstrap 产物快照（xds.RenderBootstrap）
+//	testdata/bootstrap-xds-tls/esgw.yaml          xDS mTLS bootstrap 输入（S14 T3）
+//	testdata/bootstrap-xds-tls/want-bootstrap.yaml xDS mTLS bootstrap 产物快照
 //	testdata/errors/<case>/input/*.yaml      错误用例输入
 //	testdata/errors/<case>/want-errors.json  错误集合快照
 //
@@ -177,24 +179,41 @@ func TestGoldenErrors(t *testing.T) {
 }
 
 // TestGoldenBootstrap 是接入 bootstrap 的 golden 快照（Sprint 260720 T4）：
-// testdata/bootstrap-xds/esgw.yaml 经 config.LoadFile → xds.RenderBootstrap
-// 渲染，产物快照为 want-bootstrap.yaml。刷新同 -update 约定。
+// 明文与 TLS esgw.yaml 经 config.LoadFile → xds.RenderBootstrap 渲染，
+// 产物快照为 want-bootstrap.yaml。刷新同 -update 约定。
 func TestGoldenBootstrap(t *testing.T) {
 	chdirRepoRoot(t)
-	cfg, err := config.LoadFile(filepath.Join("testdata", "bootstrap-xds", "esgw.yaml"))
-	if err != nil {
-		t.Fatalf("load esgw.yaml: %v", err)
+	for _, caseName := range []string{"bootstrap-xds", "bootstrap-xds-tls"} {
+		t.Run(caseName, func(t *testing.T) {
+			dir := filepath.Join("testdata", caseName)
+			cfg, err := config.LoadFile(filepath.Join(dir, "esgw.yaml"))
+			if err != nil {
+				t.Fatalf("load esgw.yaml: %v", err)
+			}
+			b, err := xds.RenderBootstrap(xds.BootstrapOpts{
+				NodeID:       cfg.Deliver.XDS.NodeID,
+				NodeCluster:  cfg.Deliver.XDS.NodeCluster,
+				XDSListen:    cfg.Deliver.XDS.Listen,
+				AdminAddress: cfg.Deliver.XDS.AdminAddress,
+				TLS:          goldenBootstrapTLSOpts(cfg.Deliver.XDS.TLS),
+			})
+			if err != nil {
+				t.Fatalf("render bootstrap: %v", err)
+			}
+			compareGolden(t, filepath.Join(dir, "want-bootstrap.yaml"), b)
+		})
 	}
-	b, err := xds.RenderBootstrap(xds.BootstrapOpts{
-		NodeID:       cfg.Deliver.XDS.NodeID,
-		NodeCluster:  cfg.Deliver.XDS.NodeCluster,
-		XDSListen:    cfg.Deliver.XDS.Listen,
-		AdminAddress: cfg.Deliver.XDS.AdminAddress,
-	})
-	if err != nil {
-		t.Fatalf("render bootstrap: %v", err)
+}
+
+func goldenBootstrapTLSOpts(cfg *config.XDSTLSConfig) *xds.BootstrapTLSOpts {
+	if cfg == nil {
+		return nil
 	}
-	compareGolden(t, filepath.Join("testdata", "bootstrap-xds", "want-bootstrap.yaml"), b)
+	caFile := cfg.CAFile
+	if caFile == "" {
+		caFile = cfg.ClientCAFile
+	}
+	return &xds.BootstrapTLSOpts{CertFile: cfg.ClientCertFile, KeyFile: cfg.ClientKeyFile, CAFile: caFile}
 }
 
 // compareGolden 比对或（-update 时）刷新 golden 文件。

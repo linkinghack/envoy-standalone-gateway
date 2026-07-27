@@ -211,6 +211,72 @@ func TestRenderBootstrapKeyFields(t *testing.T) {
 	if sa["address"] != "127.0.0.1" || sa["port_value"] != 18000 {
 		t.Fatalf("esgw_xds endpoint = %v, want 127.0.0.1:18000", sa)
 	}
+	if _, ok := cl["transport_socket"]; ok {
+		t.Fatalf("plaintext bootstrap unexpectedly contains transport_socket: %v", cl["transport_socket"])
+	}
+}
+
+func TestRenderBootstrapTLS(t *testing.T) {
+	opts := validOpts()
+	opts.TLS = &BootstrapTLSOpts{
+		CertFile: "/etc/esgw/xds/client.crt",
+		KeyFile:  "/etc/esgw/xds/client.key",
+		CAFile:   "/etc/esgw/xds/ca.crt",
+	}
+	b, err := RenderBootstrap(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := parseBootstrapYAML(t, b)
+	cluster := dig(t, doc, "static_resources", "clusters").([]any)[0].(map[string]any)
+	transport := cluster["transport_socket"].(map[string]any)
+	if transport["name"] != "envoy.transport_sockets.tls" {
+		t.Fatalf("transport socket name = %v", transport["name"])
+	}
+	typed := transport["typed_config"].(map[string]any)
+	if typed["@type"] != "type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext" {
+		t.Fatalf("transport socket typed config = %v", typed)
+	}
+	common := typed["common_tls_context"].(map[string]any)
+	certificate := common["tls_certificates"].([]any)[0].(map[string]any)
+	if dig(t, certificate, "certificate_chain", "filename") != opts.TLS.CertFile ||
+		dig(t, certificate, "private_key", "filename") != opts.TLS.KeyFile {
+		t.Fatalf("client certificate paths = %v", certificate)
+	}
+	validation := common["validation_context"].(map[string]any)
+	if dig(t, validation, "trusted_ca", "filename") != opts.TLS.CAFile {
+		t.Fatalf("trusted CA = %v", validation)
+	}
+}
+
+func TestRenderBootstrapServerAuthOnlyTLS(t *testing.T) {
+	opts := validOpts()
+	opts.TLS = &BootstrapTLSOpts{CAFile: "/etc/esgw/xds/ca.crt"}
+	b, err := RenderBootstrap(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := parseBootstrapYAML(t, b)
+	cluster := dig(t, doc, "static_resources", "clusters").([]any)[0].(map[string]any)
+	typed := cluster["transport_socket"].(map[string]any)["typed_config"].(map[string]any)
+	common := typed["common_tls_context"].(map[string]any)
+	if _, ok := common["tls_certificates"]; ok {
+		t.Fatalf("server-auth-only TLS unexpectedly contains client identity: %v", common)
+	}
+}
+
+func TestRenderBootstrapInvalidTLS(t *testing.T) {
+	for _, tlsOpts := range []*BootstrapTLSOpts{
+		{},
+		{CAFile: "/ca.crt", CertFile: "/client.crt"},
+		{CAFile: "/ca.crt", KeyFile: "/client.key"},
+	} {
+		opts := validOpts()
+		opts.TLS = tlsOpts
+		if _, err := RenderBootstrap(opts); err == nil {
+			t.Fatalf("TLS opts %+v: want error", tlsOpts)
+		}
+	}
 }
 
 // TestRenderBootstrapEnvoyValidate 用真实 envoy 二进制做 --mode validate
