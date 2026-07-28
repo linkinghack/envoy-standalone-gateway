@@ -10,6 +10,7 @@
 | T4 | 测试证书材料扩充（xds-server / xds-client） | 已完成 | — |
 | T5 | xDS mTLS e2e（正向 + 双向负向） | 已完成 | T2、T3、T4 |
 | T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 已完成 | T1~T5 接口冻结后 |
+| T7 | 修复 macOS `/proc` 单测平台耦合并保留身份安全语义 | 已完成 | — |
 
 ## 验证记录
 
@@ -34,6 +35,12 @@
   一次 `internal/conf.TestDraftWatcherPollingDetectsChangeAndStops` 时序抖动在
   `go test -count=3 ./internal/conf` 复跑三轮通过。T1~T6 本地开发与验收
   完成，远端 CI 待提交后确认。
+- 2026-07-28 / T7：Supervisor 进程身份检查改为内部可注入依赖，策略单测
+  不再直接依赖宿主 `/proc`；Linux 真实身份检查按 build tag 隔离并新增
+  匹配/不匹配/退出 PID 平台测试，非 Linux 返回明确不支持错误。macOS
+  `go test -count=1 -v ./internal/proc`、`go test -race -count=1
+  ./internal/proc`、全仓 `go test -count=1 -p 1 ./...` 与
+  `make portability-test` 均通过；Linux 容器实测记录见 T7 task。
 
 ## 备注
 

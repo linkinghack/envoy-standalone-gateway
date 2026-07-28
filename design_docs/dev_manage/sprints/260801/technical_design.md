@@ -188,3 +188,36 @@ TransportSocket: &corev3.TransportSocket{
 | 用户配置仅服务端 TLS（无客户端 CA） | schema 允许（`clientCAFile` 可空），bootstrap 仅设 ValidationContext；文档明示该档防窃听不防冒充接入 |
 | 证书轮换 | v1 = 重启换证，文档声明；热加载列 M3 |
 | `XDSConfig.TLS` 增字段破坏 strict decode 兼容 | 新增可选指针字段，旧配置无 `tls` 键行为不变；存量配置零迁移 |
+
+## 9. macOS `/proc` 单测闭环（T7）
+
+### 9.1 问题
+
+`Supervisor.Start` 的接管单测直接以当前测试进程作为已记录 Envoy，并调用
+Linux `/proc/<pid>/exe` 实现做身份校验。macOS 没有该 procfs 路径，导致
+“接管已验证进程”失败；“keep 策略在 readiness 未确认时降级”则因同一个
+`/proc` 错误提前降级而误通过，没有覆盖目标分支。
+
+### 9.2 决策
+
+1. 保留进程身份检查及接管安全语义；它用于防止 PID 复用后接管或信号误伤
+   无关进程，不以跳过测试规避。
+2. `Supervisor` 内部持有未导出的 `processIdentityChecker` 函数依赖，
+   `NewSupervisor` 默认装配真实实现，公开构造签名与生产调用点不变；单元
+   测试注入身份检查结果，仅验证接管策略和 readiness 分支。
+3. 真实实现按 build tag 隔离：
+   - Linux：继续以 `kill(pid, 0)` + `/proc/<pid>/exe` + `os.SameFile`
+     判断存活和可执行文件身份；
+   - 非 Linux：对正 PID 返回包含 `GOOS` 的明确“不支持，要求 Linux
+     `/proc`”错误。部署目标仍为 Linux，macOS 只承诺构建和开发测试可用，
+     不伪造弱身份判断。
+4. 增加 Linux 平台测试覆盖当前进程匹配、二进制不匹配、已退出 PID；
+   非 Linux 平台测试覆盖明确的不支持错误。Supervisor 单测额外覆盖身份
+   不匹配时不接管、改走 epoch 0 新启动。
+
+### 9.3 验收
+
+- macOS `go test -count=1 ./internal/proc` 与全仓 `go test -p 1 ./...` 通过；
+- `go test -race -count=1 ./internal/proc` 通过；
+- Linux 容器实际执行 `process_identity_linux_test.go` 通过；
+- `make portability-test` 的 linux/darwin × amd64/arm64 四目标构建通过。

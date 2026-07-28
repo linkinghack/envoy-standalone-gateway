@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -63,6 +64,9 @@ func supervisorFixture(t *testing.T, runner *fakeRunner, probe *fakeProbe) *Supe
 	if err != nil {
 		t.Fatal(err)
 	}
+	supervisor.identity = func(int, string) (bool, bool, error) {
+		return true, true, nil
+	}
 	t.Cleanup(supervisor.Close)
 	return supervisor
 }
@@ -96,12 +100,12 @@ func TestSupervisorFreshStartAndBoundedRestart(t *testing.T) {
 }
 
 func TestSupervisorAdoptsVerifiedProcessWithoutSpawn(t *testing.T) {
+	const recordedPID = 4242
 	runner := &fakeRunner{}
 	probe := &fakeProbe{ready: true, epoch: 4}
 	supervisor := supervisorFixture(t, runner, probe)
-	binary, _ := os.Executable()
 	if err := supervisor.store.Save(Record{
-		PID: os.Getpid(), BaseID: 0, Epoch: 4, ConfigPath: "/tmp/envoy.yaml", BinaryPath: binary,
+		PID: recordedPID, BaseID: 0, Epoch: 4, ConfigPath: "/tmp/envoy.yaml", BinaryPath: supervisor.config.Binary.Path,
 		StartedAt: time.Now(), EnvoyVersion: "1.39.0", State: "running",
 	}); err != nil {
 		t.Fatal(err)
@@ -109,7 +113,7 @@ func TestSupervisorAdoptsVerifiedProcessWithoutSpawn(t *testing.T) {
 	if err := supervisor.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if status := supervisor.Status(); status.State != "running" || status.PID != os.Getpid() || status.Epoch != 4 {
+	if status := supervisor.Status(); status.State != "running" || status.PID != recordedPID || status.Epoch != 4 {
 		t.Fatalf("status = %+v", status)
 	}
 	runner.mu.Lock()
@@ -120,13 +124,13 @@ func TestSupervisorAdoptsVerifiedProcessWithoutSpawn(t *testing.T) {
 }
 
 func TestSupervisorKeepDegradesOnUnconfirmedAdoption(t *testing.T) {
+	const recordedPID = 4242
 	runner := &fakeRunner{}
 	probe := &fakeProbe{ready: false, epoch: 3}
 	supervisor := supervisorFixture(t, runner, probe)
 	supervisor.config.LiveTimeout = 5 * time.Millisecond
-	binary, _ := os.Executable()
 	if err := supervisor.store.Save(Record{
-		PID: os.Getpid(), Epoch: 3, ConfigPath: "/tmp/envoy.yaml", BinaryPath: binary,
+		PID: recordedPID, Epoch: 3, ConfigPath: "/tmp/envoy.yaml", BinaryPath: supervisor.config.Binary.Path,
 		StartedAt: time.Now(), EnvoyVersion: "1.39.0", State: "running",
 	}); err != nil {
 		t.Fatal(err)
@@ -134,8 +138,36 @@ func TestSupervisorKeepDegradesOnUnconfirmedAdoption(t *testing.T) {
 	if err := supervisor.Start(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if status := supervisor.Status(); status.State != "degraded" {
+	if status := supervisor.Status(); status.State != "degraded" || !strings.Contains(status.Detail, "epoch readiness is unconfirmed") {
 		t.Fatalf("status = %+v", status)
+	}
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if len(runner.specs) != 0 {
+		t.Fatalf("keep policy spawned %d process(es)", len(runner.specs))
+	}
+}
+
+func TestSupervisorDoesNotAdoptMismatchedProcessIdentity(t *testing.T) {
+	runner := &fakeRunner{}
+	probe := &fakeProbe{ready: true, epoch: 0}
+	supervisor := supervisorFixture(t, runner, probe)
+	supervisor.identity = func(int, string) (bool, bool, error) {
+		return true, false, nil
+	}
+	if err := supervisor.store.Save(Record{
+		PID: 4242, Epoch: 3, ConfigPath: "/tmp/envoy.yaml", BinaryPath: supervisor.config.Binary.Path,
+		StartedAt: time.Now(), EnvoyVersion: "1.39.0", State: "running",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := supervisor.Start(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	runner.mu.Lock()
+	defer runner.mu.Unlock()
+	if len(runner.specs) != 1 || runner.specs[0].Epoch != 0 {
+		t.Fatalf("start specs = %+v", runner.specs)
 	}
 }
 

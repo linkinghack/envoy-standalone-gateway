@@ -5,10 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -16,6 +13,8 @@ import (
 type Probe interface {
 	ObserveProcess(context.Context) (ready bool, epoch int, err error)
 }
+
+type processIdentityChecker func(pid int, binaryPath string) (alive bool, sameBinary bool, err error)
 
 // SupervisorConfig contains lifecycle policy after strict config validation.
 type SupervisorConfig struct {
@@ -51,11 +50,12 @@ type SupervisorEvent struct {
 // Supervisor owns only processes it can identify. Close detaches monitoring;
 // it intentionally does not signal Envoy so the data plane outlives esgw.
 type Supervisor struct {
-	config SupervisorConfig
-	runner Runner
-	probe  Probe
-	store  RecordStore
-	log    *slog.Logger
+	config   SupervisorConfig
+	runner   Runner
+	probe    Probe
+	store    RecordStore
+	log      *slog.Logger
+	identity processIdentityChecker
 
 	mu         sync.Mutex
 	status     SupervisorStatus
@@ -94,7 +94,7 @@ func NewSupervisor(config SupervisorConfig, runner Runner, probe Probe, log *slo
 	}
 	return &Supervisor{
 		config: config, runner: runner, probe: probe, store: RecordStore{Path: config.RecordPath}, log: log,
-		status: SupervisorStatus{State: "idle"}, events: make(chan SupervisorEvent, 32), backoff: config.Backoff,
+		identity: processIdentity, status: SupervisorStatus{State: "idle"}, events: make(chan SupervisorEvent, 32), backoff: config.Backoff,
 	}, nil
 }
 
@@ -111,7 +111,7 @@ func (s *Supervisor) Start(ctx context.Context) error {
 	record, err := s.store.Load()
 	switch {
 	case err == nil:
-		alive, sameBinary, identityErr := processIdentity(record.PID, record.BinaryPath)
+		alive, sameBinary, identityErr := s.identity(record.PID, record.BinaryPath)
 		if identityErr != nil {
 			return s.degrade(fmt.Sprintf("cannot verify recorded PID %d: %v", record.PID, identityErr))
 		}
@@ -354,59 +354,5 @@ func (s *Supervisor) emit(kind string, pid, epoch int, detail string) {
 	case s.events <- event:
 	default:
 		s.log.Warn("dropping Envoy supervisor event", "kind", kind)
-	}
-}
-
-func processIdentity(pid int, binaryPath string) (alive bool, sameBinary bool, err error) {
-	if pid <= 0 {
-		return false, false, nil
-	}
-	if signalErr := syscall.Kill(pid, 0); signalErr != nil {
-		if errors.Is(signalErr, syscall.ESRCH) {
-			return false, false, nil
-		}
-		if !errors.Is(signalErr, syscall.EPERM) {
-			return false, false, signalErr
-		}
-	}
-	actual, err := filepath.EvalSymlinks(fmt.Sprintf("/proc/%d/exe", pid))
-	if err != nil {
-		return true, false, err
-	}
-	expected, err := filepath.EvalSymlinks(binaryPath)
-	if err != nil {
-		return true, false, err
-	}
-	actualInfo, err := os.Stat(actual)
-	if err != nil {
-		return true, false, err
-	}
-	expectedInfo, err := os.Stat(expected)
-	if err != nil {
-		return true, false, err
-	}
-	return true, os.SameFile(actualInfo, expectedInfo), nil
-}
-
-func stopVerifiedPID(ctx context.Context, pid int, timeout time.Duration) error {
-	if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
-		return err
-	}
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	ticker := time.NewTicker(50 * time.Millisecond)
-	defer ticker.Stop()
-	for {
-		alive, _, err := processIdentity(pid, fmt.Sprintf("/proc/%d/exe", pid))
-		if err == nil && !alive {
-			return nil
-		}
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-deadline.C:
-			return syscall.Kill(pid, syscall.SIGKILL)
-		case <-ticker.C:
-		}
 	}
 }

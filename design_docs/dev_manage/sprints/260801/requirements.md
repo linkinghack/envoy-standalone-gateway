@@ -18,7 +18,7 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 范围
 
-- **做**：esgw.yaml `deliver.xds.tls` schema 与校验；ADS server TLS credentials；接入 bootstrap `UpstreamTlsContext`；测试证书材料扩充；xDS mTLS e2e；三份用户文档与下发层设计 §2.7 文档同步。
+- **做**：esgw.yaml `deliver.xds.tls` schema 与校验；ADS server TLS credentials；接入 bootstrap `UpstreamTlsContext`；测试证书材料扩充；xDS mTLS e2e；三份用户文档与下发层设计 §2.7 文档同步；闭环全仓测试暴露的 macOS `/proc` 平台耦合。
 - **不做**：控制台鉴权增强（OIDC/RBAC/审计，M3）；私钥静态加密或 SDS 内联（M3 重评路线 1/2）；多节点 node id 管理（DL3 其余部分仍属 FR-3.6 专项）；xDS 证书自动轮换（运维手工替换 + 重启，文档说明）。
 
 ## 验收标准
@@ -33,6 +33,5 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-T1~T6 开发与本地验收已完成；A1~A5、A7 已核验，A6 的本地回归已通过，
-远端 CI 待提交后确认。macOS 全仓单测仍保留既有 `/proc` 平台假设例外，
-不影响 Linux CI。
+T1~T7 开发与本地验收已完成；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
+Linux `/proc` 平台测试及四目标交叉构建均已通过，远端 CI 待提交后确认。
