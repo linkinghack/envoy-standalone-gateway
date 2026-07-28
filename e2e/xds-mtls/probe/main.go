@@ -10,7 +10,10 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/types/known/emptypb"
 )
 
 func main() {
@@ -51,17 +54,29 @@ func main() {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer cancel()
-	conn, err := grpc.DialContext(
-		ctx,
+	conn, err := grpc.NewClient(
 		*addr,
 		grpc.WithTransportCredentials(credentials.NewTLS(tlsConfig)),
-		grpc.WithBlock(),
-		grpc.WithReturnConnectionError(),
 	)
 	if err != nil {
 		fail("connect", err)
 	}
-	_ = conn.Close()
+	defer func() { _ = conn.Close() }()
+
+	// NewClient does not perform I/O. Invoke a deliberately unregistered RPC
+	// with WaitForReady so success or Unimplemented proves the TLS channel was
+	// established, while rejected handshakes remain blocked until the deadline.
+	var response emptypb.Empty
+	err = conn.Invoke(
+		ctx,
+		"/esgw.probe.v1.Probe/Connect",
+		&emptypb.Empty{},
+		&response,
+		grpc.WaitForReady(true),
+	)
+	if err != nil && status.Code(err) != codes.Unimplemented {
+		fail("connect", err)
+	}
 	fmt.Println("connected")
 }
 

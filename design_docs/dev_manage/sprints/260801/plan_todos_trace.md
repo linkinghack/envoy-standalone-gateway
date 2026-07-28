@@ -11,6 +11,7 @@
 | T5 | xDS mTLS e2e（正向 + 双向负向） | 已完成 | T2、T3、T4 |
 | T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 已完成 | T1~T5 接口冻结后 |
 | T7 | 修复 macOS `/proc` 单测平台耦合并保留身份安全语义 | 已完成 | — |
+| T8 | 修复远端 CI gRPC deprecated API lint 阻断 | 已完成 | T5 |
 
 ## 验证记录
 
@@ -41,6 +42,13 @@
   `go test -count=1 -v ./internal/proc`、`go test -race -count=1
   ./internal/proc`、全仓 `go test -count=1 -p 1 ./...` 与
   `make portability-test` 均通过；Linux 容器实测记录见 T7 task。
+- 2026-07-29 / T8：远端 run `30376081531` 的 15 个既有/新增 job 中，
+  mTLS e2e、双 kind、Web、升级回滚等均通过，但 `build-test-lint` 发现
+  mTLS 负向探针仍使用 gRPC 已弃用的 `DialContext`/`WithBlock`/
+  `WithReturnConnectionError`。探针改用 `NewClient` 加 wait-for-ready 的
+  未注册 RPC：握手成功以 `Unimplemented` 作为已连通证据，握手拒绝保留
+  底层 TLS 错误。`golangci-lint run ./...` 零问题、受限全仓 Go 及
+  `make e2e-xds-mtls` 全通过，待提交后的新一轮远端 CI 关闭 A6。
 
 ## 备注
 

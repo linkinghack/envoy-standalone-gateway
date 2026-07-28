@@ -33,5 +33,6 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-T1~T7 开发与本地验收已完成；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
-Linux `/proc` 平台测试及四目标交叉构建均已通过，远端 CI 待提交后确认。
+T1~T8 开发与本地验收已完成；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
+Linux `/proc` 平台测试、四目标交叉构建及远端首次运行暴露的 gRPC
+deprecated API lint 阻断均已闭环，待修复提交后的远端 CI 确认。
