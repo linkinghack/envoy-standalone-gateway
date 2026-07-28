@@ -12,6 +12,7 @@
 | T6 | 文档同步（security/release/configuration + 下发层 §2.7） | 已完成 | T1~T5 接口冻结后 |
 | T7 | 修复 macOS `/proc` 单测平台耦合并保留身份安全语义 | 已完成 | — |
 | T8 | 修复远端 CI gRPC deprecated API lint 阻断 | 已完成 | T5 |
+| T9 | 修复 macOS Bash 3.2 正式发行构建兼容性 | 已完成 | T8 |
 
 ## 验证记录
 
@@ -49,6 +50,11 @@
   未注册 RPC：握手成功以 `Unimplemented` 作为已连通证据，握手拒绝保留
   底层 TLS 错误。`golangci-lint run ./...` 零问题、受限全仓 Go 及
   `make e2e-xds-mtls` 全通过，待提交后的新一轮远端 CI 关闭 A6。
+- 2026-07-29 / T9：在 clean `9a92bd0` 上启动 `VERSION=1.0.0` 正式构建，
+  发现 macOS Bash 3.2 + `set -u` 会把无 all-in-one build arg 的空数组
+  展开判为 unbound variable；Linux 新版 Bash 的 CI release job 未覆盖该
+  差异。将两个始终存在的 Buildx reproducibility 参数并入数组，使其在
+  两个平台均非空；`bash -n` 与 macOS 正式双构建作为发布前验收。
 
 ## 备注
 

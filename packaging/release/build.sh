@@ -109,12 +109,11 @@ build_image() {
 	local dockerfile=$1 image=$2 config=$3 arch=$4 destination=$5 context=$6 envoy_image=${7:-}
 	cp "$root/packaging/docker/$dockerfile" "$context/Dockerfile"
 	cp "$root/packaging/docker/$config" "$context/esgw.yaml"
-	local build_args=()
+	local build_args=(--provenance=false --sbom=false)
 	if [[ -n "$envoy_image" ]]; then
 		build_args+=(--build-arg "ENVOY_IMAGE=$envoy_image")
 	fi
 	"$docker_bin" buildx build --builder "$buildx_builder" --progress=plain --platform "linux/$arch" \
-		--provenance=false --sbom=false \
 		"${build_args[@]}" \
 		--build-arg "VERSION=$version" \
 		--build-arg "REVISION=$revision" \
