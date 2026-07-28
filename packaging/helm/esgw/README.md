@@ -7,7 +7,7 @@ This chart installs the supported T3a topology: one Pod contains an `esgw` manag
 ```sh
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
-  --set image.tag=dev
+  --set image.tag=1.0.0
 kubectl -n esgw rollout status deployment/esgw-esgw
 kubectl -n esgw port-forward service/esgw-esgw 8080:8080
 ```
@@ -19,7 +19,7 @@ kubectl -n esgw create secret generic esgw-bootstrap \
   --from-literal=initial-admin-password='replace-with-a-strong-password'
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
-  --set image.tag=dev \
+  --set image.tag=1.0.0 \
   --set bootstrap.existingSecret=esgw-bootstrap
 ```
 
@@ -32,7 +32,7 @@ The default `emptyDir` is for smoke tests and loses configuration, accounts, cer
 ```sh
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
-  --set image.tag=dev \
+  --set image.tag=1.0.0 \
   --set persistence.enabled=true \
   --set persistence.size=10Gi
 ```
@@ -48,7 +48,7 @@ Persistent mode is intentionally single-replica because SQLite and the file sour
 ```sh
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
-  --set image.tag=dev \
+  --set image.tag=1.0.0 \
   --set-json 'disco.namespaces=["application-a","application-b"]'
 ```
 
@@ -78,8 +78,7 @@ Empty `managementFrom` or `gatewayFrom` denies that ingress class when the Netwo
 
 ```sh
 kubectl create namespace esgw
-# Replace the development image with a published tag or locally loaded image.
-sed -i 's#ghcr.io/linkinghack/envoy-standalone-gateway:dev#your-registry/esgw:your-tag#' packaging/kubernetes/raw/esgw.yaml
+# The raw manifest defaults to the published 1.0.0 image.
 kubectl apply -f packaging/kubernetes/raw/esgw.yaml
 ```
 

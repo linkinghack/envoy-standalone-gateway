@@ -13,6 +13,7 @@
 | T7 | 修复 macOS `/proc` 单测平台耦合并保留身份安全语义 | 已完成 | — |
 | T8 | 修复远端 CI gRPC deprecated API lint 阻断 | 已完成 | T5 |
 | T9 | 修复 macOS Bash 3.2 正式发行构建兼容性 | 已完成 | T8 |
+| T10 | 1.0.0 版本面与 tag 发布流水线 | 进行中 | T9、A6 |
 
 ## 验证记录
 
@@ -55,6 +56,11 @@
   展开判为 unbound variable；Linux 新版 Bash 的 CI release job 未覆盖该
   差异。将两个始终存在的 Buildx reproducibility 参数并入数组，使其在
   两个平台均非空；`bash -n` 与 macOS 正式双构建作为发布前验收。
+- 2026-07-29 / T10：发布审计发现 Helm chart 仍为 `0.1.0/dev`、raw
+  manifest 仍引用 `:dev`、README 仍标记 M1。统一首发版本面为 1.0.0，
+  增加含已知限制的 Release Notes 与 tag-only 发布 workflow：两次 clean
+  构建逐文件复现、双架构 GHCR、草稿 Release 资产闭包通过后才转正式。
+  待最终 main CI 全绿后创建 `v1.0.0` tag 并监督发布完成。
 
 ## 备注
 

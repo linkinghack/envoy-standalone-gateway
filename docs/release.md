@@ -36,6 +36,12 @@ systemd 交付同时包含 `upgrade.sh` 与 `rollback.sh`。跨 SQLite schema �
 - 发布说明已明确披露托管私钥与 xDS 客户端私钥明文落盘的已知限制，并指向 [`security.md`](security.md) 的权限、加密卷/备份和 Kubernetes 外部 Secret 缓解措施；
 - 未经显式授权不 push registry、不创建 tag/GitHub Release、不签名。
 
+正式 tag `vX.Y.Z` 由 `.github/workflows/release.yaml` 执行发布：同一
+version/revision/source epoch 连续构建两份发行集合，clean verifier 通过且
+逐文件 SHA256 一致后，推送 `esgw` 与 `esgw-all-in-one` 的 amd64/arm64
+GHCR manifest，并先创建草稿 GitHub Release、上传 11 个文件、核对资产数量，
+最后才转为正式 Release。任一步失败时不得发布草稿。
+
 首发仍有明确限制：配置协议名为 `esgw/v1alpha1`；xDS 已支持可选
 TLS/mTLS，但多节点 node id 管理和证书热加载尚未实现；托管私钥与 xDS
 客户端私钥虽要求 0600，仍是未接入 KMS/静态加密的明文文件。发布说明必须

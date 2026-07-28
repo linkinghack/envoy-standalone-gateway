@@ -33,7 +33,7 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-T1~T9 开发与本地验收已完成；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
+T1~T9 开发与本地验收已完成，T10 正式发布准备中；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
 Linux `/proc` 平台测试、四目标交叉构建、远端首次运行暴露的 gRPC
 deprecated API lint，以及 macOS Bash 3.2 正式构建兼容性均已闭环，
 待修复提交后的远端 CI 与正式发行双构建确认。

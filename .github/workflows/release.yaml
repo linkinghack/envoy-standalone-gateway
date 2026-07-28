@@ -1,0 +1,133 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    if: github.repository == 'linkinghack/envoy-standalone-gateway'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Resolve release identity
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "unsupported release tag: $tag" >&2
+            exit 2
+          fi
+          test "$(git rev-list -n 1 "$tag")" = "$GITHUB_SHA"
+          {
+            echo "tag=$tag"
+            echo "version=$version"
+            echo "source_date_epoch=$(git log -1 --format=%ct "$GITHUB_SHA")"
+          } >>"$GITHUB_OUTPUT"
+      - name: Install pinned release tools
+        run: |
+          go install github.com/google/go-licenses@v1.6.0
+          go install github.com/anchore/syft/cmd/syft@v1.49.0
+          if ! command -v skopeo >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y skopeo
+          fi
+      - name: Build and verify two reproducible release sets
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          SOURCE_DATE_EPOCH: ${{ steps.release.outputs.source_date_epoch }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          make portability-test
+          for candidate in a b; do
+            DIST_DIR="$RUNNER_TEMP/esgw-release-$candidate" make release
+            go run ./packaging/release/verify \
+              -dir "$RUNNER_TEMP/esgw-release-$candidate" \
+              -require-clean
+            (
+              cd "$RUNNER_TEMP/esgw-release-$candidate"
+              sha256sum -- * | LC_ALL=C sort
+            ) >"$RUNNER_TEMP/esgw-release-$candidate.sha256"
+          done
+          diff -u \
+            "$RUNNER_TEMP/esgw-release-a.sha256" \
+            "$RUNNER_TEMP/esgw-release-b.sha256"
+      - name: Publish multi-architecture OCI images
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          release_dir="$RUNNER_TEMP/esgw-release-a"
+          registry="ghcr.io"
+          gateway_image="$registry/linkinghack/envoy-standalone-gateway"
+          all_in_one_image="$registry/linkinghack/envoy-standalone-gateway-all-in-one"
+          printf '%s' "$GH_TOKEN" | docker login "$registry" \
+            --username "$GITHUB_ACTOR" --password-stdin
+          printf '%s' "$GH_TOKEN" | skopeo login "$registry" \
+            --username "$GITHUB_ACTOR" --password-stdin
+
+          for arch in amd64 arm64; do
+            skopeo copy --retry-times 3 \
+              "oci-archive:$release_dir/esgw-$VERSION-linux-$arch.oci.tar" \
+              "docker://$gateway_image:$VERSION-$arch"
+            skopeo copy --retry-times 3 \
+              "oci-archive:$release_dir/esgw-all-in-one-$VERSION-linux-$arch.oci.tar" \
+              "docker://$all_in_one_image:$VERSION-$arch"
+          done
+          for image in "$gateway_image" "$all_in_one_image"; do
+            docker buildx imagetools create \
+              --tag "$image:$VERSION" \
+              --tag "$image:latest" \
+              "$image:$VERSION-amd64" \
+              "$image:$VERSION-arm64"
+            docker buildx imagetools inspect --raw "$image:$VERSION" |
+              jq -e '
+                [.manifests[].platform | .os + "/" + .architecture] | sort
+                == ["linux/amd64", "linux/arm64"]
+              '
+          done
+      - name: Create draft GitHub Release and upload verified assets
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          else
+            gh release create "$TAG" \
+              --verify-tag \
+              --draft \
+              --title "Envoy Standalone Gateway $TAG" \
+              --notes-file "docs/releases/$TAG.md"
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/esgw-release-a"/* --clobber
+          test "$(gh release view "$TAG" --json assets --jq '.assets | length')" -eq 11
+      - name: Publish GitHub Release
+        env:
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          gh release edit "$TAG" --draft=false --latest
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false

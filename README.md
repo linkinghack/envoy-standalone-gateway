@@ -40,7 +40,7 @@ A lightweight management plane (single binary + web UI) that drives one or more 
 
 [![ci](https://github.com/linkinghack/envoy-standalone-gateway/actions/workflows/ci.yaml/badge.svg)](https://github.com/linkinghack/envoy-standalone-gateway/actions/workflows/ci.yaml)
 
-✅ **M1 available**: xDS/static delivery, managed or external Envoy, authenticated management API/UI, systemd and Docker packaging. Start with the [10-minute quickstart](docs/quickstart.md); the independently consumable gateway protocol, JSON Schema, and conformance examples are in [`protocol/`](protocol/); see [`docs/`](docs/) for operations and security guidance and [`design_docs/`](design_docs/) for design history.
+✅ **v1.0.0**: xDS/static delivery, managed or external Envoy, authenticated management API/UI, systemd/Docker/Kubernetes packaging, traffic statistics, versioned publish/rollback, and optional xDS mTLS. Start with the [10-minute quickstart](docs/quickstart.md); the independently consumable gateway protocol, JSON Schema, and conformance examples are in [`protocol/`](protocol/); see [`docs/`](docs/) for operations and security guidance and [`design_docs/`](design_docs/) for design history.
 
 ## Development
 

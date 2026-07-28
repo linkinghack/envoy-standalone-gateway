@@ -2,8 +2,8 @@ apiVersion: v2
 name: esgw
 description: Envoy Standalone Gateway management and data plane sidecars
 type: application
-version: 0.1.0
-appVersion: "dev"
+version: 1.0.0
+appVersion: "1.0.0"
 kubeVersion: ">=1.21.0-0"
 home: https://github.com/linkinghack/envoy-standalone-gateway
 sources:
