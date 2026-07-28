@@ -18,7 +18,10 @@ DIST_DIR="$PWD/dist/1.0.0" make release-verify
 
 `esgw-release-verify -dir <release-dir>` 不访问 registry，也不要求 Docker：它验证 SHA256 闭包、manifest 集合、归档结构，以及四个 OCI layout 的 descriptor、全部 blob digest、OS/architecture、uid 65532、healthcheck、OCI labels 和关键文件权限。也可以在源码树运行 `DIST_DIR=<release-dir> make release-verify`。
 
-项目尚未发布历史版本，因此首个 `1.0.0` 候选不存在需要比较的历史兼容基线。当前树通过 OpenAPI/Go/Web 生成 clean-diff、Helm values schema、CLI/config 测试和协议 conformance 保证内部一致性；实际发布的 `1.0.0` artifact/tag 才是后续 `1.x` 兼容审查的基线。
+`v1.0.0` 已作为首个正式版本发布，其 artifact/tag、OpenAPI、配置 schema、
+CLI 与 Helm 接口共同构成后续 `1.x` 兼容审查的已发布基线。后续候选除
+通过 OpenAPI/Go/Web 生成 clean-diff、Helm values schema、CLI/config
+测试和协议 conformance 外，还必须与该基线比较。
 
 systemd 交付同时包含 `upgrade.sh` 与 `rollback.sh`。跨 SQLite schema 的回滚必须使用升级前 snapshot 同时恢复 binary、配置和数据；`esgw.previous.*` 仅用于无持久格式变化时的人工诊断，不是完整回滚事务。
 
@@ -40,7 +43,8 @@ systemd 交付同时包含 `upgrade.sh` 与 `rollback.sh`。跨 SQLite schema �
 version/revision/source epoch 连续构建两份发行集合，clean verifier 通过且
 逐文件 SHA256 一致后，推送 `esgw` 与 `esgw-all-in-one` 的 amd64/arm64
 GHCR manifest，并先创建草稿 GitHub Release、上传 11 个文件、核对资产数量，
-最后才转为正式 Release。任一步失败时不得发布草稿。
+最后才转为正式 Release。任一步失败时不得发布草稿。`v1.0.0` 已按此流程
+发布并建立首个兼容性基线。
 
 首发仍有明确限制：配置协议名为 `esgw/v1alpha1`；xDS 已支持可选
 TLS/mTLS，但多节点 node id 管理和证书热加载尚未实现；托管私钥与 xDS

@@ -30,3 +30,19 @@
 - 已公开 Release 不允许 workflow rerun 以 `--clobber` 静默覆盖；
 - 不生成签名：仓库尚未冻结签名身份/密钥或 keyless provenance 契约，
   1.0.0 的发布门禁以 SHA256、SPDX、tag revision 和 GitHub Actions 证据为准。
+
+## 完成记录（2026-07-29）
+
+- main commit `71c004e0bc77eae52fd40831f7a96ced513f7cf7` 的 CI run
+  `30378748794` 以 16/16 job 全绿通过；
+- annotated tag `v1.0.0` 精确指向上述 commit，release workflow run
+  `30379483875` 成功完成两次 clean 构建、逐文件复现、镜像与资产发布；
+- GitHub Release 为 latest、非 draft、非 prerelease，共 11 个公开资产；
+  manifest 包含 9 个 payload，revision 正确且 `dirty=false`；
+- 两个 GHCR `1.0.0` manifest 均可匿名拉取，且仅包含
+  `linux/amd64`、`linux/arm64`；
+- 独立下载的全部资产通过 `SHA256SUMS` 与
+  `esgw-release-verify -require-clean`，amd64 Linux 二进制输出
+  `esgw 1.0.0`。
+
+T10 已完成。发布后仅追加状态与证据文档，不移动或改写 `v1.0.0` tag。

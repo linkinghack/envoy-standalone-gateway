@@ -40,7 +40,7 @@ architecture §8 计划的全部 7 份模块详细设计已完成并交叉互认
 | **S11 (260729)** | M2 | Kubernetes 与可观测交付 | in-cluster discovery、Service 候选、T3a manifests/Helm、Prometheus 机器采集 | M2 完成计划、k8s disco 设计 | S10；✅ 已完成（2026-07-24，T1~T7、A1~A8 全通过，Kubernetes 1.33.12/1.34.8 真实链路，[任务追踪](sprints/260729/plan_todos_trace.md)） |
 | **S12 (260730)** | M2 | 1.0 稳定化与收口 | P1 证据矩阵、迁移/回滚、安全/资源、真实集群矩阵与首发发行物 | M2 完成计划 | S9–S11；✅ 已完成（2026-07-24，T1~T6、A1~A8 全通过；NFR-5 未达成且未执行正式发布，[任务追踪](sprints/260730/plan_todos_trace.md)） |
 | **S13 (260731)** | — | 控制台操作台重设计与 CI 恢复 | 操作台重设计、CI 门禁修复 | — | S12；✅ 已完成（2026-07-26，T1~T9 全部完成，CI 15/15 job 绿，[任务追踪](sprints/260731/plan_todos_trace.md)） |
-| **S14 (260801)** | 1.0.0 前安全收口 | NFR-5 闭环 | xDS 通道可选 mTLS（esgw.yaml `deliver.xds.tls` schema、ADS server credentials、接入 bootstrap transport、非 loopback 放行校验、e2e/golden）；私钥明文落盘按决策记录 D3 路线 3 接受为 1.0.0 已知限制，本冲刺同步文档化缓解措施（`docs/security.md`、`docs/release.md`）；控制台鉴权增强（OIDC/RBAC/审计）不在本冲刺、列入 M3 | [下发层设计](../system_design/260717-1-deliver-layer-design.md) §2.7（TLS 预留）、[NFR-5 决策记录](../requirements/02-security-functional-enhance.md#决策记录2026-07-27)、[S14 设计](sprints/260801/technical_design.md) | S13；进行中（[任务追踪](sprints/260801/plan_todos_trace.md)） |
+| **S14 (260801)** | 1.0.0 正式发布 | NFR-5 闭环与发布 | xDS 通道可选 mTLS（esgw.yaml `deliver.xds.tls` schema、ADS server credentials、接入 bootstrap transport、非 loopback 放行校验、e2e/golden）；私钥明文落盘按决策记录 D3 路线 3 接受为 1.0.0 已知限制并文档化缓解措施；完成版本面、可复现发行物、双架构 GHCR 与 GitHub Release | [下发层设计](../system_design/260717-1-deliver-layer-design.md) §2.7、[NFR-5 决策记录](../requirements/02-security-functional-enhance.md#决策记录2026-07-27)、[S14 设计](sprints/260801/technical_design.md) | S13；✅ 已完成（2026-07-29，T1~T10、A1~A7 全通过；`v1.0.0` 正式发布，[任务追踪](sprints/260801/plan_todos_trace.md)） |
 
 依赖说明：S3 与 S2 可并行（都只依赖 S1 的 IR 契约）；S7 与 S4~S6 可并行。单人/单 agent 顺序推进则按表序执行。
 
@@ -50,4 +50,4 @@ architecture §8 计划的全部 7 份模块详细设计已完成并交叉互认
 |---|---|
 | M0（S1 末 + S2 初） | ① S1/S2 场景 YAML 经编译器产出 static 配置，过 `envoy --mode validate` 且跑通真实流量；② escape hatch 两种形态合成正确；③ 同一 IR 经 ADS 正常拉起（S2 冲刺完成）✅ ③ 已闭环（2026-07-20，S2 e2e：真实 Envoy 以接入 bootstrap 连 ADS 拉起 S1 场景，四流量断言全过，版本一致性证据见 [sprints/260720](sprints/260720/plan_todos_trace.md) A4 行） |
 | M1（S8 末） | ✅ 已完成：P0 需求全集——xDS + static 双模式下发、控制台配置管理与实时状态、本地账号鉴权、systemd/Docker 部署、FR-5.6 管理面故障不影响数据面；证据见 [M1 矩阵](sprints/260726/extra_docs/m1-requirements-matrix.md) |
-| M2（S12 末） | ✅ 开发与证据收口完成：P1 策略与 L4、统计视图、版本回滚 UI、k8s 环境感知、Helm chart、协议规范文档；NFR-5 未达成，正式 `1.0.0` 发布仍需 clean tree 与外部发布授权；详见 [M2 完成计划](engineering_plan/260723-1-m2-completion-plan.md) |
+| M2 / 1.0.0（S12 + S14） | ✅ 已完成并正式发布：S12 完成 P1 策略与 L4、统计视图、版本回滚 UI、k8s 环境感知、Helm chart、协议规范文档；S14 交付 xDS 可选 mTLS，按终审接受并披露私钥明文已知限制，随后从 clean tag 构建可复现发行物并发布 `v1.0.0`、双架构 GHCR 与 GitHub Release；详见 [M2 完成计划](engineering_plan/260723-1-m2-completion-plan.md) 与 [S14 追踪](sprints/260801/plan_todos_trace.md) |

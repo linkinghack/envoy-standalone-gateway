@@ -1,6 +1,6 @@
 # 260723-1 M2 / 1.0 完成计划
 
-- **状态**：开发与证据收口完成（2026-07-24）；NFR-5 未达成，正式 `1.0.0` 尚未发布
+- **状态**：开发与证据收口完成（2026-07-24）；S14 完成 NFR-5 发布决策闭环并于 2026-07-29 正式发布 `v1.0.0`
 - **范围**：在 M1 的双下发、配置域、状态域、控制台和交付物基础上完成需求文档全部 P1，形成可发布的 1.0。
 - **上游**：[`../260719-1-dev-roadmap.md`](../260719-1-dev-roadmap.md)、[`../../requirements/01-initial-requirements-analysis.md`](../../requirements/01-initial-requirements-analysis.md)、[`../../system_design/260716-1-gateway-config-protocol-v0.md`](../../system_design/260716-1-gateway-config-protocol-v0.md)、[`../../system_design/260717-5-k8s-disco-design.md`](../../system_design/260717-5-k8s-disco-design.md)
 
@@ -18,6 +18,7 @@ M2 不是把现有 API/UI 标记为“已有”即可关闭。每条 P1 必须�
 | S10 / 260728 | 版本、发布与统计控制台 | FR-3.4、FR-4.2、FR-4.4、FR-4.5；完整双向编辑、diff/校验/发布/确认、历史/回滚、统计视图 |
 | S11 / 260729 | Kubernetes 与可观测交付 | FR-5.3、FR-5.5、FR-6.1、FR-6.2；in-cluster discovery、Service 候选、T3a manifests/Helm、机器采集契约 |
 | S12 / 260730 | 1.0 稳定化与 M2 收口 | P1 全矩阵、迁移/回滚、资源与安全复核、真实集群/Envoy/Web e2e、首发发行物；已完成 |
+| S14 / 260801 | NFR-5 闭环与正式发布 | xDS 可选 mTLS；私钥明文已知限制终审与披露；可复现发行物、双架构 GHCR、GitHub Release；已完成 |
 
 ## 3. 跨冲刺约束
 
@@ -38,6 +39,16 @@ M2 不是把现有 API/UI 标记为“已有”即可关闭。每条 P1 必须�
 
 ## 5. 收口结论
 
-S9–S12 的开发与证据工作已完成，最终当前树门禁见 [`../sprints/260730/plan_todos_trace.md`](../sprints/260730/plan_todos_trace.md)。项目此前没有正式发布版本，因此首发前不设置自比较 compatibility baseline；实际 `1.0.0` artifact/tag 发布后才建立后续 `1.x` 历史基线。
+S9–S12 的开发与证据工作已于 2026-07-24 完成；当时项目没有正式发布
+版本，xDS mTLS 与私钥存储边界仍待终审，因此该阶段的开发收口不等于
+正式发布。历史门禁见
+[`../sprints/260730/plan_todos_trace.md`](../sprints/260730/plan_todos_trace.md)。
 
-NFR-5 仍明确未达成：xDS 无 mTLS，托管私钥没有 KMS/静态加密或外部 Secret 生命周期。当前没有执行 registry push、git tag、GitHub Release 或签名，M2 开发收口不等于正式 `1.0.0` 已发布。
+S14 随后交付 xDS 可选 mTLS，并按终审决定把托管私钥与 xDS 客户端私钥
+明文落盘接受为 1.0.0 已披露限制；KMS/静态加密及外部 Secret 生命周期
+仍属于 M3，而不是声称 NFR-5 的每个技术子项均已实现。main CI 16/16
+全绿后，annotated tag `v1.0.0` 从 clean commit
+`71c004e0bc77eae52fd40831f7a96ced513f7cf7` 完成双构建复现、双架构
+GHCR 与 11 资产 GitHub Release 发布。该已发布 artifact/tag 是后续
+`1.x` 兼容性审查基线；最终证据见
+[`../sprints/260801/plan_todos_trace.md`](../sprints/260801/plan_todos_trace.md)。

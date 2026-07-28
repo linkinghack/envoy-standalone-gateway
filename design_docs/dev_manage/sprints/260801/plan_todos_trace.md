@@ -13,7 +13,7 @@
 | T7 | 修复 macOS `/proc` 单测平台耦合并保留身份安全语义 | 已完成 | — |
 | T8 | 修复远端 CI gRPC deprecated API lint 阻断 | 已完成 | T5 |
 | T9 | 修复 macOS Bash 3.2 正式发行构建兼容性 | 已完成 | T8 |
-| T10 | 1.0.0 版本面与 tag 发布流水线 | 进行中 | T9、A6 |
+| T10 | 1.0.0 版本面与 tag 发布流水线 | 已完成 | T9、A6 |
 
 ## 验证记录
 
@@ -60,7 +60,30 @@
   manifest 仍引用 `:dev`、README 仍标记 M1。统一首发版本面为 1.0.0，
   增加含已知限制的 Release Notes 与 tag-only 发布 workflow：两次 clean
   构建逐文件复现、双架构 GHCR、草稿 Release 资产闭包通过后才转正式。
-  待最终 main CI 全绿后创建 `v1.0.0` tag 并监督发布完成。
+  main commit `71c004e0bc77eae52fd40831f7a96ced513f7cf7` 的 CI run
+  `30378748794` 以 16/16 job 全绿关闭 A6；随后创建并推送精确指向该
+  commit 的 annotated tag `v1.0.0`。
+- 2026-07-29 / 正式发布：tag workflow run `30379483875` 全部成功；
+  两次 clean 构建及逐文件 SHA256 复现通过，GitHub Release 以 latest、
+  非 draft、非 prerelease 状态发布。公开 Release 共 11 个资产，其中
+  manifest 记录 9 个 payload、revision 为上述 tag commit、`dirty=false`。
+  匿名拉取两个 GHCR 仓库的 `1.0.0` manifest 均得到
+  `linux/amd64`、`linux/arm64` 两个平台和正确的 version/revision label。
+  独立下载全部 11 个资产后，`sha256sum -c SHA256SUMS` 全通过，
+  `esgw-release-verify -require-clean` 完成校验；amd64 Linux 二进制在
+  Envoy Linux 容器内输出 `esgw 1.0.0`。T10 与 v1.0.0 正式发布完成。
+
+## 最终验收
+
+| 验收项 | 结果 | 证据 |
+|---|---|---|
+| A1 | 已核验 | `deliver.xds.tls` strict schema、文件与 PEM 加载期校验测试通过 |
+| A2 | 已核验 | 非 loopback 未配 TLS 拒绝、配置 TLS 放行，loopback 行为回归通过 |
+| A3 | 已核验 | ADS TLS/mTLS 握手、无证书/错误 CA 拒绝及明文默认路径测试通过 |
+| A4 | 已核验 | bootstrap `UpstreamTlsContext`、CLI/托管双路径与 golden/PGV 通过 |
+| A5 | 已核验 | 真实 Envoy xDS mTLS 正向流量及两类负向身份 e2e 通过 |
+| A6 | 已核验 | main CI run `30378748794` 的 16/16 job 全绿 |
+| A7 | 已核验 | security/release/configuration/下发层文档与已知限制披露完成 |
 
 ## 备注
 

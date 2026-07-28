@@ -33,7 +33,10 @@ NFR-5（[01-initial-requirements-analysis.md §NFR-5](../../requirements/01-init
 
 ## 当前状态
 
-T1~T9 开发与本地验收已完成，T10 正式发布准备中；A1~A5、A7 已核验，A6 的 macOS 全仓单测、
-Linux `/proc` 平台测试、四目标交叉构建、远端首次运行暴露的 gRPC
-deprecated API lint，以及 macOS Bash 3.2 正式构建兼容性均已闭环，
-待修复提交后的远端 CI 与正式发行双构建确认。
+T1~T10 与 A1~A7 已全部完成并核验。main CI run `30378748794` 的
+16/16 job 全绿；annotated tag `v1.0.0` 精确指向
+`71c004e0bc77eae52fd40831f7a96ced513f7cf7`，正式发布 workflow run
+`30379483875` 成功完成双 clean 构建复现、双架构 GHCR 与 11 资产
+GitHub Release 发布。D3 按终审决定保留为已披露的 1.0.0 已知限制：
+托管私钥与 xDS 客户端私钥仍为权限受限的明文文件，完整静态加密/KMS
+方案继续列入 M3。
