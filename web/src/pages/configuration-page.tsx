@@ -1,5 +1,5 @@
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
-import {Braces, Check, FileCode2, Plus, RefreshCw, Rocket, Save, Trash2, TriangleAlert} from "lucide-react";
+import {Braces, Check, FileCode2, Network, Plus, RefreshCw, Rocket, Save, Trash2, TriangleAlert} from "lucide-react";
 import {lazy, Suspense, useEffect, useMemo, useState} from "react";
 import type {components} from "../api/generated";
 import {api, csrfHeader, ManagementAPIError, unwrap} from "../api/client";
@@ -15,6 +15,7 @@ import {KubernetesSnapshot} from "../features/config/kubernetes-snapshot";
 import {cn} from "../lib/utils";
 
 const CodeEditor = lazy(() => import("../components/code-editor"));
+const ConfigGraphWorkspace = lazy(() => import("../features/config-graph/config-graph-workspace"));
 type Draft = components["schemas"]["Draft"];
 type ValidationResult = components["schemas"]["ValidationResult"];
 type ObjectList = components["schemas"]["ObjectList"];
@@ -29,7 +30,7 @@ export function ConfigurationPage() {
   const draft = useQuery({queryKey: ["config", "draft"], queryFn: async () => unwrap<Draft>(await api.GET("/config/draft"))});
   const objects = useQuery({queryKey: ["config", "objects"], queryFn: async () => unwrap<ObjectList>(await api.GET("/config/objects"))});
   const schemas = useQuery({queryKey: ["config", "schemas"], queryFn: async () => unwrap<SchemaBundle>(await api.GET("/config/schemas"))});
-  const [view, setView] = useState<"objects" | "yaml">("objects");
+  const [view, setView] = useState<"objects" | "graph" | "yaml">("objects");
   const [kindFilter, setKindFilter] = useState<ConfigKind | "all">("all");
   const [selectedKey, setSelectedKey] = useState("");
   const [formValue, setFormValue] = useState<FormObject | null>(null);
@@ -40,6 +41,7 @@ export function ConfigurationPage() {
   const [notice, setNotice] = useState("");
   const [newKind, setNewKind] = useState<ConfigKind>("Listener");
   const [newName, setNewName] = useState("");
+  const [graphDirty, setGraphDirty] = useState(false);
 
   const activeFile = useMemo(() => draft.data?.files.find((file) => file.path === activePath) ?? draft.data?.files[0], [draft.data, activePath]);
   const filteredObjects = useMemo(() => {
@@ -51,7 +53,7 @@ export function ConfigurationPage() {
   const selectedSchema = selectedKind && schemas.data ? schemaForKind(schemas.data, selectedKind) : null;
   const objectDirty = Boolean(formValue && (!activeObject || JSON.stringify(formValue) !== JSON.stringify(activeObject)));
   const yamlDirty = Boolean(activeFile && content !== activeFile.content);
-  const dirty = objectDirty || yamlDirty;
+  const dirty = objectDirty || yamlDirty || graphDirty;
 
   useEffect(() => {
     if (activeFile) {
@@ -97,6 +99,21 @@ export function ConfigurationPage() {
     onSuccess: async () => { setFormValue(null); setSelectedKey(""); setNotice("Object removed from the filesystem draft."); await refreshConfig(); },
   });
 
+  const saveGraph = useMutation({
+    mutationFn: async (mutations: components["schemas"]["ObjectBatchMutation"][]) => {
+      if (!objects.data) throw new Error("No object resource version is available.");
+      return unwrap<components["schemas"]["ObjectBatchResult"]>(await api.POST("/config/objects/batch", {
+        params: {header: csrfHeader},
+        body: {expectedResourceVersion: objects.data.resourceVersion, mutations},
+      }));
+    },
+    onSuccess: async (result) => {
+      setGraphDirty(false);
+      setNotice(`${result.applied.length} graph mutation${result.applied.length === 1 ? "" : "s"} saved atomically.`);
+      await refreshConfig();
+    },
+  });
+
   const validate = useMutation({
     mutationFn: async () => unwrap<ValidationResult>(await api.POST("/config/validate", {params: {header: csrfHeader}, body: {envoyValidate: false}})),
     onSuccess: setValidation,
@@ -121,7 +138,7 @@ export function ConfigurationPage() {
     setSelectedKey(objectKey(item));
     setView("objects");
   };
-  const switchView = (next: "objects" | "yaml") => {
+  const switchView = (next: "objects" | "graph" | "yaml") => {
     if (dirty) { setNotice("Save or discard the current edit before switching views."); return; }
     setView(next);
   };
@@ -146,7 +163,7 @@ export function ConfigurationPage() {
     if (activeFile) setContent(activeFile.content);
     setNotice("Unsaved edits discarded.");
   };
-  const error = saveYAML.error ?? saveObject.error ?? deleteObject.error ?? validate.error;
+  const error = saveYAML.error ?? saveObject.error ?? deleteObject.error ?? saveGraph.error ?? validate.error;
 
   return <div>
     <PageHeading eyebrow="Route configuration / draft" title="Edit gateway routes" description="Use the guided object editor for common changes. Switch to YAML when you need the complete protocol document, then validate before publishing." action={<div className="flex flex-wrap gap-3"><Button variant="secondary" onClick={() => validate.mutate()} disabled={validate.isPending || dirty}><Check size={16} /> Validate draft</Button><PublishDialog message={message} setMessage={setMessage} preview={preview.data} previewing={preview.isPending} previewError={preview.error} requestPreview={() => preview.mutate()} publish={() => publish.mutate({previewToken: preview.data?.previewToken})} pending={publish.isPending} disabled={dirty || validation?.ok !== true} error={publish.error} /></div>} />
@@ -154,8 +171,8 @@ export function ConfigurationPage() {
     {notice ? <div className="mb-5 flex items-start gap-3 border border-signal/40 bg-signal/10 p-4 text-sm text-[#7f2b18]" role="status"><TriangleAlert size={17} className="mt-0.5 shrink-0" /><p className="min-w-0 flex-1">{notice}</p><button className="font-mono text-xs underline" onClick={() => setNotice("")}>Dismiss</button></div> : null}
     {error ? <div role="alert" className="mb-5 flex items-start gap-3 border border-red-800/30 bg-red-50 p-4 text-sm text-red-900"><TriangleAlert size={17} className="mt-0.5 shrink-0" /><span>{errorMessage(error)}</span></div> : null}
     {validation ? <ValidationStrip result={validation} /> : null}
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink/20 pb-3"><div className="flex items-center gap-1" role="tablist" aria-label="Configuration editing views"><ViewTab active={view === "objects"} onClick={() => switchView("objects")} icon={<Braces size={15} />}>Objects</ViewTab><ViewTab active={view === "yaml"} onClick={() => switchView("yaml")} icon={<FileCode2 size={15} />}>YAML source</ViewTab></div>{dirty ? <div className="flex items-center gap-3"><Badge tone="warning">Unsaved edits</Badge><Button variant="ghost" size="sm" onClick={discardEdits}>Discard</Button></div> : <span className="font-mono text-[.64rem] uppercase tracking-wider text-muted">Saved filesystem state</span>}</div>
-    {view === "objects" ? <ObjectWorkspace objects={filteredObjects} allObjects={objects.data.items} kindFilter={kindFilter} setKindFilter={setKindFilter} selectedKey={selectedKey} selectObject={selectObject} formValue={formValue} schema={selectedSchema} schemas={schemas.data} onChange={setFormValue} onSave={() => saveObject.mutate()} saving={saveObject.isPending} onDelete={() => { if (activeObject && window.confirm(`Delete ${activeObject.kind}/${activeObject.metadata.name}?`)) deleteObject.mutate(); }} canDelete={Boolean(activeObject)} newKind={newKind} newName={newName} setNewKind={setNewKind} setNewName={setNewName} startNew={startNew} /> : <YamlWorkspace draft={draft.data} activeFile={activeFile} activePath={activePath} setActivePath={setActivePath} content={content} setContent={setContent} save={() => saveYAML.mutate()} saving={saveYAML.isPending} />}
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-ink/20 pb-3"><div className="flex items-center gap-1" role="tablist" aria-label="Configuration editing views"><ViewTab active={view === "objects"} onClick={() => switchView("objects")} icon={<Braces size={15} />}>Objects</ViewTab><ViewTab active={view === "graph"} onClick={() => switchView("graph")} icon={<Network size={15} />}>Graph</ViewTab><ViewTab active={view === "yaml"} onClick={() => switchView("yaml")} icon={<FileCode2 size={15} />}>YAML source</ViewTab></div>{dirty ? <div className="flex items-center gap-3"><Badge tone="warning">Unsaved edits</Badge>{view === "graph" ? <span className="text-xs text-muted">Use the Graph toolbar to save or discard.</span> : <Button variant="ghost" size="sm" onClick={discardEdits}>Discard</Button>}</div> : <span className="font-mono text-[.64rem] uppercase tracking-wider text-muted">Saved filesystem state</span>}</div>
+    {view === "objects" ? <ObjectWorkspace objects={filteredObjects} allObjects={objects.data.items} kindFilter={kindFilter} setKindFilter={setKindFilter} selectedKey={selectedKey} selectObject={selectObject} formValue={formValue} schema={selectedSchema} schemas={schemas.data} onChange={setFormValue} onSave={() => saveObject.mutate()} saving={saveObject.isPending} onDelete={() => { if (activeObject && window.confirm(`Delete ${activeObject.kind}/${activeObject.metadata.name}?`)) deleteObject.mutate(); }} canDelete={Boolean(activeObject)} newKind={newKind} newName={newName} setNewKind={setNewKind} setNewName={setNewName} startNew={startNew} /> : view === "graph" ? <Suspense fallback={<LoadingBlock label="Loading graph editor" />}><ConfigGraphWorkspace objects={objects.data.items} resourceVersion={objects.data.resourceVersion} schemas={schemas.data} saving={saveGraph.isPending} onSave={(mutations) => saveGraph.mutateAsync(mutations as components["schemas"]["ObjectBatchMutation"][]).then(() => undefined)} onNotice={setNotice} onDirtyChange={setGraphDirty} /></Suspense> : <YamlWorkspace draft={draft.data} activeFile={activeFile} activePath={activePath} setActivePath={setActivePath} content={content} setContent={setContent} save={() => saveYAML.mutate()} saving={saveYAML.isPending} />}
   </div>;
 }
 

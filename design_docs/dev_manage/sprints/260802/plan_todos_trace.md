@@ -8,8 +8,8 @@
 |---|---|---|---|
 | T1 | Graph foundation、配置投影、自动布局与规模 fixture | 已完成 | — |
 | T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 已完成 | T1 mutation contract |
-| T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 进行中 | T1、T2 |
-| T4 | Envoy typed runtime topology parser 与 `/status/topology` | 待开始 | — |
+| T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 已完成 | T1、T2 |
+| T4 | Envoy typed runtime topology parser 与 `/status/topology` | 进行中 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 待开始 | T1、T4 |
 | T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 待开始 | T3、T5 |
 | T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 待开始 | T2~T6 |
@@ -44,6 +44,11 @@
   `ReplaceDraft` 实现原子提交；覆盖多文档/跨文件 upsert/delete、字段保留、
   rollback、stale 409、duplicate/limit/native。全量 Go 测试与 Web 21/21
   单测通过，OpenAPI registry/Go/TypeScript 产物同步。
+- 2026-07-31：T3 完成。Graph 作为第三编辑视图懒加载，具备 palette、
+  search/dependency focus、canvas/minimap/inspector、pointer 与 keyboard
+  relation control、完整 schema 编辑、rename/delete 引用重写、rule reorder、
+  undo/redo、atomic save/409 保留及窄屏 fallback。Web 25/25 单测与生产构建
+  通过；Graph JS 263.12 kB（gzip 85.89 kB）独立 chunk。
 
 ## 验收矩阵
 
