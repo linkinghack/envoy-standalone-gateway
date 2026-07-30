@@ -4,7 +4,7 @@
 
 Envoy is arguably the most capable proxy data plane in existence — yet outside of Kubernetes / service-mesh ecosystems, it is rarely used as a general reverse proxy, because hand-writing Envoy configuration is hard, and the control planes built around it all assume a Kubernetes-shaped world.
 
-**Envoy Standalone Gateway makes Envoy a first-class Nginx replacement**: a self-contained gateway you can run on a bare Linux box with systemd, in a single Docker container, or (optionally, not necessarily) in Kubernetes.
+**Capstan Gateway makes Envoy a first-class Nginx replacement**: a self-contained gateway you can run on a bare Linux box with systemd, in a single Docker container, or (optionally, not necessarily) in Kubernetes.
 
 ## Why
 
