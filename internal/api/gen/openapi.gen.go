@@ -354,34 +354,34 @@ func (e PublishResultDeliveryMode) Valid() bool {
 
 // Defines values for PublishRunState.
 const (
-	CONFIRMING     PublishRunState = "CONFIRMING"
-	EFFECTIVE      PublishRunState = "EFFECTIVE"
-	PUBLISHFAILED  PublishRunState = "PUBLISH_FAILED"
-	PUBLISHING     PublishRunState = "PUBLISHING"
-	TIMEOUT        PublishRunState = "TIMEOUT"
-	VALIDATED      PublishRunState = "VALIDATED"
-	VALIDATEFAILED PublishRunState = "VALIDATE_FAILED"
-	VALIDATING     PublishRunState = "VALIDATING"
+	PublishRunStateCONFIRMING     PublishRunState = "CONFIRMING"
+	PublishRunStateEFFECTIVE      PublishRunState = "EFFECTIVE"
+	PublishRunStatePUBLISHFAILED  PublishRunState = "PUBLISH_FAILED"
+	PublishRunStatePUBLISHING     PublishRunState = "PUBLISHING"
+	PublishRunStateTIMEOUT        PublishRunState = "TIMEOUT"
+	PublishRunStateVALIDATED      PublishRunState = "VALIDATED"
+	PublishRunStateVALIDATEFAILED PublishRunState = "VALIDATE_FAILED"
+	PublishRunStateVALIDATING     PublishRunState = "VALIDATING"
 )
 
 // Valid indicates whether the value is a known member of the PublishRunState enum.
 func (e PublishRunState) Valid() bool {
 	switch e {
-	case CONFIRMING:
+	case PublishRunStateCONFIRMING:
 		return true
-	case EFFECTIVE:
+	case PublishRunStateEFFECTIVE:
 		return true
-	case PUBLISHFAILED:
+	case PublishRunStatePUBLISHFAILED:
 		return true
-	case PUBLISHING:
+	case PublishRunStatePUBLISHING:
 		return true
-	case TIMEOUT:
+	case PublishRunStateTIMEOUT:
 		return true
-	case VALIDATED:
+	case PublishRunStateVALIDATED:
 		return true
-	case VALIDATEFAILED:
+	case PublishRunStateVALIDATEFAILED:
 		return true
-	case VALIDATING:
+	case PublishRunStateVALIDATING:
 		return true
 	default:
 		return false
@@ -505,6 +505,168 @@ const (
 func (e SessionUserRoles) Valid() bool {
 	switch e {
 	case Admin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyEdgeKind.
+const (
+	TopologyEdgeKindBackend        TopologyEdgeKind = "backend"
+	TopologyEdgeKindDirectResponse TopologyEdgeKind = "direct_response"
+	TopologyEdgeKindDynamicCluster TopologyEdgeKind = "dynamic_cluster"
+	TopologyEdgeKindEndpoint       TopologyEdgeKind = "endpoint"
+	TopologyEdgeKindHost           TopologyEdgeKind = "host"
+	TopologyEdgeKindRedirect       TopologyEdgeKind = "redirect"
+	TopologyEdgeKindRoute          TopologyEdgeKind = "route"
+	TopologyEdgeKindTraffic        TopologyEdgeKind = "traffic"
+)
+
+// Valid indicates whether the value is a known member of the TopologyEdgeKind enum.
+func (e TopologyEdgeKind) Valid() bool {
+	switch e {
+	case TopologyEdgeKindBackend:
+		return true
+	case TopologyEdgeKindDirectResponse:
+		return true
+	case TopologyEdgeKindDynamicCluster:
+		return true
+	case TopologyEdgeKindEndpoint:
+		return true
+	case TopologyEdgeKindHost:
+		return true
+	case TopologyEdgeKindRedirect:
+		return true
+	case TopologyEdgeKindRoute:
+		return true
+	case TopologyEdgeKindTraffic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyMetricRefDimension.
+const (
+	TopologyMetricRefDimensionCluster  TopologyMetricRefDimension = "cluster"
+	TopologyMetricRefDimensionListener TopologyMetricRefDimension = "listener"
+	TopologyMetricRefDimensionRoute    TopologyMetricRefDimension = "route"
+)
+
+// Valid indicates whether the value is a known member of the TopologyMetricRefDimension enum.
+func (e TopologyMetricRefDimension) Valid() bool {
+	switch e {
+	case TopologyMetricRefDimensionCluster:
+		return true
+	case TopologyMetricRefDimensionListener:
+		return true
+	case TopologyMetricRefDimensionRoute:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyNodeKind.
+const (
+	TopologyNodeKindCluster     TopologyNodeKind = "cluster"
+	TopologyNodeKindEndpoint    TopologyNodeKind = "endpoint"
+	TopologyNodeKindListener    TopologyNodeKind = "listener"
+	TopologyNodeKindRoute       TopologyNodeKind = "route"
+	TopologyNodeKindTerminal    TopologyNodeKind = "terminal"
+	TopologyNodeKindVirtualHost TopologyNodeKind = "virtual_host"
+)
+
+// Valid indicates whether the value is a known member of the TopologyNodeKind enum.
+func (e TopologyNodeKind) Valid() bool {
+	switch e {
+	case TopologyNodeKindCluster:
+		return true
+	case TopologyNodeKindEndpoint:
+		return true
+	case TopologyNodeKindListener:
+		return true
+	case TopologyNodeKindRoute:
+		return true
+	case TopologyNodeKindTerminal:
+		return true
+	case TopologyNodeKindVirtualHost:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyObjectRefKind.
+const (
+	TopologyObjectRefKindEnvoyResources TopologyObjectRefKind = "EnvoyResources"
+	TopologyObjectRefKindGateway        TopologyObjectRefKind = "Gateway"
+	TopologyObjectRefKindListener       TopologyObjectRefKind = "Listener"
+	TopologyObjectRefKindPolicy         TopologyObjectRefKind = "Policy"
+	TopologyObjectRefKindRoute          TopologyObjectRefKind = "Route"
+	TopologyObjectRefKindUpstream       TopologyObjectRefKind = "Upstream"
+)
+
+// Valid indicates whether the value is a known member of the TopologyObjectRefKind enum.
+func (e TopologyObjectRefKind) Valid() bool {
+	switch e {
+	case TopologyObjectRefKindEnvoyResources:
+		return true
+	case TopologyObjectRefKindGateway:
+		return true
+	case TopologyObjectRefKindListener:
+		return true
+	case TopologyObjectRefKindPolicy:
+		return true
+	case TopologyObjectRefKindRoute:
+		return true
+	case TopologyObjectRefKindUpstream:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyRouteMatchPathType.
+const (
+	Exact               TopologyRouteMatchPathType = "exact"
+	PathSeparatedPrefix TopologyRouteMatchPathType = "pathSeparatedPrefix"
+	Prefix              TopologyRouteMatchPathType = "prefix"
+	Regex               TopologyRouteMatchPathType = "regex"
+)
+
+// Valid indicates whether the value is a known member of the TopologyRouteMatchPathType enum.
+func (e TopologyRouteMatchPathType) Valid() bool {
+	switch e {
+	case Exact:
+		return true
+	case PathSeparatedPrefix:
+		return true
+	case Prefix:
+		return true
+	case Regex:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrafficTopologyResponseVersionStatus.
+const (
+	TrafficTopologyResponseVersionStatusCONFIRMED TrafficTopologyResponseVersionStatus = "CONFIRMED"
+	TrafficTopologyResponseVersionStatusIDLE      TrafficTopologyResponseVersionStatus = "IDLE"
+	TrafficTopologyResponseVersionStatusTIMEOUT   TrafficTopologyResponseVersionStatus = "TIMEOUT"
+)
+
+// Valid indicates whether the value is a known member of the TrafficTopologyResponseVersionStatus enum.
+func (e TrafficTopologyResponseVersionStatus) Valid() bool {
+	switch e {
+	case TrafficTopologyResponseVersionStatusCONFIRMED:
+		return true
+	case TrafficTopologyResponseVersionStatusIDLE:
+		return true
+	case TrafficTopologyResponseVersionStatusTIMEOUT:
 		return true
 	default:
 		return false
@@ -939,14 +1101,17 @@ func (e GetStatsOverviewParamsWindow) Valid() bool {
 
 // Defines values for ListStatsSeriesParamsDimension.
 const (
-	ListStatsSeriesParamsDimensionCluster ListStatsSeriesParamsDimension = "cluster"
-	ListStatsSeriesParamsDimensionRoute   ListStatsSeriesParamsDimension = "route"
+	ListStatsSeriesParamsDimensionCluster  ListStatsSeriesParamsDimension = "cluster"
+	ListStatsSeriesParamsDimensionListener ListStatsSeriesParamsDimension = "listener"
+	ListStatsSeriesParamsDimensionRoute    ListStatsSeriesParamsDimension = "route"
 )
 
 // Valid indicates whether the value is a known member of the ListStatsSeriesParamsDimension enum.
 func (e ListStatsSeriesParamsDimension) Valid() bool {
 	switch e {
 	case ListStatsSeriesParamsDimensionCluster:
+		return true
+	case ListStatsSeriesParamsDimensionListener:
 		return true
 	case ListStatsSeriesParamsDimensionRoute:
 		return true
@@ -1378,6 +1543,122 @@ type StatsOverview struct {
 	SuccessRate  *float64           `json:"successRate,omitempty"`
 	Window       string             `json:"window"`
 }
+
+// TopologyEdge defines model for TopologyEdge.
+type TopologyEdge struct {
+	Id     string              `json:"id"`
+	Kind   TopologyEdgeKind    `json:"kind"`
+	Match  *TopologyRouteMatch `json:"match,omitempty"`
+	Source string              `json:"source"`
+	Target string              `json:"target"`
+	Weight *uint32             `json:"weight,omitempty"`
+}
+
+// TopologyEdgeKind defines model for TopologyEdge.Kind.
+type TopologyEdgeKind string
+
+// TopologyEndpoint defines model for TopologyEndpoint.
+type TopologyEndpoint struct {
+	Address   string    `json:"address"`
+	FailFlags *[]string `json:"fail_flags,omitempty"`
+	Health    string    `json:"health"`
+	Port      uint32    `json:"port"`
+	Weight    *uint32   `json:"weight,omitempty"`
+}
+
+// TopologyMetricRef defines model for TopologyMetricRef.
+type TopologyMetricRef struct {
+	Dimension TopologyMetricRefDimension `json:"dimension"`
+	Name      string                     `json:"name"`
+}
+
+// TopologyMetricRefDimension defines model for TopologyMetricRef.Dimension.
+type TopologyMetricRefDimension string
+
+// TopologyNode defines model for TopologyNode.
+type TopologyNode struct {
+	Endpoints    *[]TopologyEndpoint  `json:"endpoints,omitempty"`
+	Health       *string              `json:"health,omitempty"`
+	Id           string               `json:"id"`
+	Kind         TopologyNodeKind     `json:"kind"`
+	MetricRefs   *[]TopologyMetricRef `json:"metricRefs,omitempty"`
+	Name         string               `json:"name"`
+	Owner        *TopologyObjectRef   `json:"owner,omitempty"`
+	ResourcePath *string              `json:"resourcePath,omitempty"`
+	Summary      *string              `json:"summary,omitempty"`
+}
+
+// TopologyNodeKind defines model for TopologyNode.Kind.
+type TopologyNodeKind string
+
+// TopologyObjectRef defines model for TopologyObjectRef.
+type TopologyObjectRef struct {
+	Kind TopologyObjectRefKind `json:"kind"`
+	Name string                `json:"name"`
+}
+
+// TopologyObjectRefKind defines model for TopologyObjectRef.Kind.
+type TopologyObjectRefKind string
+
+// TopologyRouteMatch defines model for TopologyRouteMatch.
+type TopologyRouteMatch struct {
+	AriaLabel   string                      `json:"ariaLabel"`
+	Headers     *[]string                   `json:"headers,omitempty"`
+	Hostnames   *[]string                   `json:"hostnames,omitempty"`
+	Methods     *[]string                   `json:"methods,omitempty"`
+	Path        *string                     `json:"path,omitempty"`
+	PathType    *TopologyRouteMatchPathType `json:"pathType,omitempty"`
+	Priority    int                         `json:"priority"`
+	QueryParams *[]string                   `json:"queryParams,omitempty"`
+	Sni         *[]string                   `json:"sni,omitempty"`
+	Summary     string                      `json:"summary"`
+}
+
+// TopologyRouteMatchPathType defines model for TopologyRouteMatch.PathType.
+type TopologyRouteMatchPathType string
+
+// TopologyWarning defines model for TopologyWarning.
+type TopologyWarning struct {
+	Message      string  `json:"message"`
+	ResourcePath *string `json:"resourcePath,omitempty"`
+}
+
+// TrafficTopologyResponse defines model for TrafficTopologyResponse.
+type TrafficTopologyResponse struct {
+	CollectedAt time.Time      `json:"collectedAt"`
+	Edges       []TopologyEdge `json:"edges"`
+	Envoy       struct {
+		HotRestartEpoch int    `json:"hot_restart_epoch"`
+		State           string `json:"state"`
+
+		// Uptime Nanoseconds
+		Uptime  int64  `json:"uptime"`
+		Version string `json:"version"`
+	} `json:"envoy"`
+	LastSuccessAt time.Time      `json:"lastSuccessAt"`
+	NodeId        string         `json:"nodeId"`
+	Nodes         []TopologyNode `json:"nodes"`
+	Ready         bool           `json:"ready"`
+	ReadyStatus   *string        `json:"readyStatus,omitempty"`
+	Stale         bool           `json:"stale"`
+	Version       struct {
+		At      time.Time `json:"at"`
+		Details *[]struct {
+			Type    string `json:"type"`
+			Version string `json:"version"`
+		} `json:"details,omitempty"`
+
+		// Elapsed Nanoseconds
+		Elapsed  int64                                `json:"elapsed"`
+		Expected string                               `json:"expected"`
+		Observed string                               `json:"observed"`
+		Status   TrafficTopologyResponseVersionStatus `json:"status"`
+	} `json:"version"`
+	Warnings []TopologyWarning `json:"warnings"`
+}
+
+// TrafficTopologyResponseVersionStatus defines model for TrafficTopologyResponse.Version.Status.
+type TrafficTopologyResponseVersionStatus string
 
 // ValidationResult defines model for ValidationResult.
 type ValidationResult struct {
@@ -2018,6 +2299,9 @@ type ServerInterface interface {
 
 	// (GET /status/summary)
 	GetStatusSummary(w http.ResponseWriter, r *http.Request)
+
+	// (GET /status/topology)
+	GetStatusTopology(w http.ResponseWriter, r *http.Request)
 
 	// (GET /system/info)
 	GetSystemInfo(w http.ResponseWriter, r *http.Request)
@@ -3869,6 +4153,26 @@ func (siw *ServerInterfaceWrapper) GetStatusSummary(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetStatusTopology operation middleware
+func (siw *ServerInterfaceWrapper) GetStatusTopology(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatusTopology(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemInfo operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 
@@ -4058,6 +4362,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/status/listeners", wrapper.ListStatusListeners)
 	m.HandleFunc("GET "+options.BaseURL+"/status/routes", wrapper.ListStatusRoutes)
 	m.HandleFunc("GET "+options.BaseURL+"/status/summary", wrapper.GetStatusSummary)
+	m.HandleFunc("GET "+options.BaseURL+"/status/topology", wrapper.GetStatusTopology)
 	m.HandleFunc("GET "+options.BaseURL+"/system/info", wrapper.GetSystemInfo)
 
 	return m

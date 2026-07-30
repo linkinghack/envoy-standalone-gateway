@@ -56,6 +56,7 @@ type DataPlaneState struct {
 	Clusters      []ClusterState  `json:"clusters,omitempty"`
 	Certs         []CertState     `json:"certs,omitempty"`
 	Routes        []RouteState    `json:"routes,omitempty"`
+	Topology      TrafficTopology `json:"topology"`
 }
 
 // ListenerState is a normalized listener resource status.
@@ -555,6 +556,11 @@ func (s *Service) refreshLocked(ctx context.Context, includeClusters bool) error
 	if includeClusters {
 		clusterBody, clusterErr = s.get(ctx, "/clusters?format=json")
 	}
+	var clusters []ClusterState
+	if clusterErr == nil {
+		clusters = parseClusters(clusterBody)
+	}
+	topology := parseTrafficTopology(dumpBody, clusterBody)
 	now := time.Now()
 	s.mu.Lock()
 	s.current.NodeID = s.NodeID
@@ -584,8 +590,9 @@ func (s *Service) refreshLocked(ctx context.Context, includeClusters bool) error
 	s.current.Listeners = parseListeners(dumpBody)
 	s.current.Routes = parseRoutes(dumpBody)
 	if clusterErr == nil {
-		s.current.Clusters = parseClusters(clusterBody)
+		s.current.Clusters = clusters
 	}
+	s.current.Topology = topology
 	if certsBody, certErr := s.get(ctx, "/certs"); certErr == nil {
 		s.current.Certs = parseCerts(certsBody)
 	}
@@ -1199,6 +1206,16 @@ func resolveOwner(name string) *ObjectRef {
 		return &ObjectRef{Kind: "Listener", Name: strings.TrimPrefix(name, "lis/")}
 	case strings.HasPrefix(name, "rc/"):
 		return &ObjectRef{Kind: "Listener", Name: strings.TrimPrefix(name, "rc/")}
+	case strings.HasPrefix(name, "vh/"):
+		return &ObjectRef{Kind: "Route", Name: strings.TrimPrefix(name, "vh/")}
+	case strings.HasPrefix(name, "rt/"):
+		route := strings.TrimPrefix(name, "rt/")
+		if slash := strings.IndexByte(route, '/'); slash >= 0 {
+			route = route[:slash]
+		}
+		if route != "" {
+			return &ObjectRef{Kind: "Route", Name: route}
+		}
 	case strings.HasPrefix(name, "us/"):
 		return &ObjectRef{Kind: "Upstream", Name: strings.TrimPrefix(name, "us/")}
 	case strings.HasPrefix(name, "crt/"):

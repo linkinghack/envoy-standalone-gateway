@@ -49,6 +49,7 @@ var Operations = []Operation{
 	{ID: "listStatusClusterEndpoints", Method: "GET", Path: "/api/v1/status/clusters/{name}/endpoints"},
 	{ID: "listStatusRoutes", Method: "GET", Path: "/api/v1/status/routes"},
 	{ID: "listStatusCerts", Method: "GET", Path: "/api/v1/status/certs"},
+	{ID: "getStatusTopology", Method: "GET", Path: "/api/v1/status/topology"},
 	{ID: "getStatsOverview", Method: "GET", Path: "/api/v1/stats/overview"},
 	{ID: "listStatsSeries", Method: "GET", Path: "/api/v1/stats/series"},
 	{ID: "listCertificates", Method: "GET", Path: "/api/v1/certs"},

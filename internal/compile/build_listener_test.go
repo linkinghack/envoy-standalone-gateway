@@ -360,7 +360,7 @@ func TestL4Listeners(t *testing.T) {
 		}
 		proxy := &tcpproxyv3.TcpProxy{}
 		mustUnmarshal(t, filter.GetTypedConfig(), proxy)
-		if proxy.GetStatPrefix() != "lis/mysql" || proxy.GetCluster() != "us/db" {
+		if proxy.GetStatPrefix() != "rt/mysql/forward" || proxy.GetCluster() != "us/db" {
 			t.Fatalf("tcp proxy = stat_prefix %q cluster %q", proxy.GetStatPrefix(), proxy.GetCluster())
 		}
 		if len(res.routes) != 0 {
@@ -395,8 +395,8 @@ func TestL4Listeners(t *testing.T) {
 		}
 		proxy := &tcpproxyv3.TcpProxy{}
 		mustUnmarshal(t, chains[0].GetFilters()[0].GetTypedConfig(), proxy)
-		if proxy.GetCluster() != "us/z" {
-			t.Fatalf("chains[0] cluster = %q, want us/z", proxy.GetCluster())
+		if proxy.GetCluster() != "us/z" || proxy.GetStatPrefix() != "rt/z-route/forward" {
+			t.Fatalf("chains[0] stat_prefix/cluster = %q/%q, want rt/z-route/forward/us/z", proxy.GetStatPrefix(), proxy.GetCluster())
 		}
 	})
 
@@ -422,7 +422,7 @@ func TestL4Listeners(t *testing.T) {
 		proxy := &udpproxyv3.UdpProxyConfig{}
 		mustUnmarshal(t, filter.GetTypedConfig(), proxy)
 		cluster := udpProxyCluster(filter)
-		if proxy.GetStatPrefix() != "lis/dns" || cluster != "us/resolver" {
+		if proxy.GetStatPrefix() != "rt/dns/forward" || cluster != "us/resolver" {
 			t.Fatalf("udp proxy = stat_prefix %q cluster %q", proxy.GetStatPrefix(), cluster)
 		}
 	})

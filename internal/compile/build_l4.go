@@ -110,7 +110,7 @@ func buildTLSPassthroughListener(l *protocol.Listener, routes []*protocol.Route)
 
 func tcpProxyFilter(l *protocol.Listener, r *protocol.Route) (*listenerv3.Filter, *CompileError) {
 	cfg, err := marshalAny(&tcpproxyv3.TcpProxy{
-		StatPrefix: listenerResourceName(l.Metadata.Name),
+		StatPrefix: "rt/" + r.Metadata.Name + "/forward",
 		ClusterSpecifier: &tcpproxyv3.TcpProxy_Cluster{
 			Cluster: clusterResourceName(r.Spec.Forward.Upstream),
 		},
@@ -128,7 +128,7 @@ func tcpProxyFilter(l *protocol.Listener, r *protocol.Route) (*listenerv3.Filter
 
 func buildUDPListener(l *protocol.Listener, r *protocol.Route) (*listenerv3.Listener, []CompileError) {
 	cfg, err := marshalAny(&udpproxyv3.UdpProxyConfig{
-		StatPrefix: listenerResourceName(l.Metadata.Name),
+		StatPrefix: "rt/" + r.Metadata.Name + "/forward",
 		RouteSpecifier: &udpproxyv3.UdpProxyConfig_Cluster{
 			Cluster: clusterResourceName(r.Spec.Forward.Upstream),
 		},

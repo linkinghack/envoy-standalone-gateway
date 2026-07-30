@@ -19,6 +19,10 @@ func TestStateStatsSystemAndPrometheusHTTP(t *testing.T) {
 		Listeners: []state.ListenerState{{Name: "web"}},
 		Clusters:  []state.ClusterState{{Name: "backend", Endpoints: []state.EndpointState{{Address: "127.0.0.1", Port: 9000, Health: "HEALTHY"}}}},
 		Routes:    []state.RouteState{{Name: "main"}}, Certs: []state.CertState{{Name: "api"}},
+		Topology: state.TrafficTopology{
+			Nodes: []state.TopologyNode{{ID: "listener:web", Kind: "listener", Name: "web"}},
+			Edges: []state.TopologyEdge{},
+		},
 	}, series: []state.Series{{
 		Key: state.SeriesKey{Dim: "cluster", Name: "backend", Metric: "requests"}, Interval: time.Minute, Base: now.Add(-3 * time.Minute),
 		Values: []int64{4, 5, 2, 3}, Head: 2, Filled: 4,
@@ -45,7 +49,14 @@ func TestStateStatsSystemAndPrometheusHTTP(t *testing.T) {
 		t.Fatalf("series = %d %s", response.Code, response.Body.String())
 	}
 	response = apiRequest(t, server, http.MethodGet, "/api/v1/stats/series?dimension=listener", nil, cookie)
-	assertAPIError(t, response, http.StatusBadRequest, "INVALID_ARGUMENT")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"total":0`) {
+		t.Fatalf("listener series = %d %s", response.Code, response.Body.String())
+	}
+	response = apiRequest(t, server, http.MethodGet, "/api/v1/status/topology", nil, cookie)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"listener:web"`) ||
+		!strings.Contains(response.Body.String(), `"warnings":[]`) {
+		t.Fatalf("topology = %d %s", response.Code, response.Body.String())
+	}
 	response = apiRequest(t, server, http.MethodGet, "/api/v1/stats/series?window=1d", nil, cookie)
 	assertAPIError(t, response, http.StatusBadRequest, "INVALID_ARGUMENT")
 	response = apiRequest(t, server, http.MethodGet, "/api/v1/stats/series?limit=201", nil, cookie)

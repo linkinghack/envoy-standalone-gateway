@@ -9,7 +9,7 @@
 | T1 | Graph foundation、配置投影、自动布局与规模 fixture | 已完成 | — |
 | T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 已完成 | T1 mutation contract |
 | T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 已完成 | T1、T2 |
-| T4 | Envoy typed runtime topology parser 与 `/status/topology` | 进行中 | — |
+| T4 | Envoy typed runtime topology parser 与 `/status/topology` | 已完成 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 待开始 | T1、T4 |
 | T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 待开始 | T3、T5 |
 | T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 待开始 | T2~T6 |
@@ -49,6 +49,16 @@
   relation control、完整 schema 编辑、rename/delete 引用重写、rule reorder、
   undo/redo、atomic save/409 保留及窄屏 fallback。Web 25/25 单测与生产构建
   通过；Graph JS 263.12 kB（gzip 85.89 kB）独立 chunk。
+- 2026-07-31：T4 完成。新增 Envoy admin v3 typed topology parser，
+  以同一次 config dump/clusters 采集生成 Listener → VHost → materialized
+  Route → Cluster → Endpoint/terminal 图；覆盖 RDS、static inline、
+  TCP/TLS SNI、UDP、weighted backend、redirect/direct response、unowned
+  native resource 与 unknown nested Any 局部降级。Route traffic edge 输出
+  host/SNI、priority、path、method、header、query 的短标签与完整 ARIA；
+  L4 stat prefix 改为 `rt/<route>/forward` 以保留 owner/metric join 身份，
+  未改变配置协议。`GET /status/topology`、显式 OpenAPI Go/TypeScript 契约
+  与 listener metrics dimension 已接入；state/api/contract/compile 定向测试
+  和 Web typecheck 通过。
 
 ## 验收矩阵
 

@@ -527,6 +527,16 @@ paths:
       operationId: listStatusCerts
       tags: [status]
       responses: {'200': {$ref: '#/components/responses/StatePayload'}}
+  /status/topology:
+    get:
+      operationId: getStatusTopology
+      tags: [status]
+      responses:
+        '200':
+          description: Observed traffic topology from one Envoy Admin snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TrafficTopologyResponse'}
   /stats/overview:
     get:
       operationId: getStatsOverview
@@ -546,7 +556,7 @@ paths:
       operationId: listStatsSeries
       tags: [stats]
       parameters:
-        - {name: dimension, in: query, schema: {type: string, enum: [route, cluster]}}
+        - {name: dimension, in: query, schema: {type: string, enum: [route, cluster, listener]}}
         - {name: name, in: query, schema: {type: string}}
         - {name: metric, in: query, schema: {type: string}}
         - {name: window, in: query, schema: {type: string, enum: [5m, 15m, 1h, 6h], default: 15m}}
@@ -1019,6 +1029,112 @@ components:
         diff: {type: object, additionalProperties: true}
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
+    TopologyObjectRef:
+      type: object
+      required: [kind, name]
+      properties:
+        kind: {type: string, enum: [Gateway, Listener, Route, Upstream, Policy, EnvoyResources]}
+        name: {type: string}
+    TopologyMetricRef:
+      type: object
+      required: [dimension, name]
+      properties:
+        dimension: {type: string, enum: [listener, route, cluster]}
+        name: {type: string}
+    TopologyEndpoint:
+      type: object
+      required: [address, port, health]
+      properties:
+        address: {type: string}
+        port: {type: integer, format: uint32, minimum: 0}
+        health: {type: string}
+        weight: {type: integer, format: uint32, minimum: 0}
+        fail_flags: {type: array, items: {type: string}}
+    TopologyNode:
+      type: object
+      required: [id, kind, name]
+      properties:
+        id: {type: string}
+        kind: {type: string, enum: [listener, virtual_host, route, cluster, endpoint, terminal]}
+        name: {type: string}
+        resourcePath: {type: string}
+        owner: {$ref: '#/components/schemas/TopologyObjectRef'}
+        summary: {type: string}
+        health: {type: string}
+        metricRefs:
+          type: array
+          items: {$ref: '#/components/schemas/TopologyMetricRef'}
+        endpoints:
+          type: array
+          items: {$ref: '#/components/schemas/TopologyEndpoint'}
+    TopologyRouteMatch:
+      type: object
+      required: [priority, summary, ariaLabel]
+      properties:
+        hostnames: {type: array, items: {type: string}}
+        sni: {type: array, items: {type: string}}
+        methods: {type: array, items: {type: string}}
+        pathType: {type: string, enum: [exact, prefix, regex, pathSeparatedPrefix]}
+        path: {type: string}
+        headers: {type: array, items: {type: string}}
+        queryParams: {type: array, items: {type: string}}
+        priority: {type: integer, minimum: 0}
+        summary: {type: string}
+        ariaLabel: {type: string}
+    TopologyEdge:
+      type: object
+      required: [id, source, target, kind]
+      properties:
+        id: {type: string}
+        source: {type: string}
+        target: {type: string}
+        kind: {type: string, enum: [host, route, traffic, backend, endpoint, redirect, direct_response, dynamic_cluster]}
+        match: {$ref: '#/components/schemas/TopologyRouteMatch'}
+        weight: {type: integer, format: uint32, minimum: 0}
+    TopologyWarning:
+      type: object
+      required: [message]
+      properties:
+        resourcePath: {type: string}
+        message: {type: string}
+    TrafficTopologyResponse:
+      type: object
+      required: [nodeId, ready, envoy, version, nodes, edges, warnings, stale, collectedAt, lastSuccessAt]
+      properties:
+        nodeId: {type: string}
+        ready: {type: boolean}
+        readyStatus: {type: string}
+        envoy:
+          type: object
+          required: [version, state, uptime, hot_restart_epoch]
+          properties:
+            version: {type: string}
+            state: {type: string}
+            uptime: {type: integer, format: int64, description: Nanoseconds}
+            hot_restart_epoch: {type: integer}
+        version:
+          type: object
+          required: [expected, observed, status, at, elapsed]
+          properties:
+            expected: {type: string}
+            observed: {type: string}
+            status: {type: string, enum: [IDLE, CONFIRMED, TIMEOUT]}
+            at: {type: string, format: date-time}
+            elapsed: {type: integer, format: int64, description: Nanoseconds}
+            details:
+              type: array
+              items:
+                type: object
+                required: [type, version]
+                properties:
+                  type: {type: string}
+                  version: {type: string}
+        nodes: {type: array, items: {$ref: '#/components/schemas/TopologyNode'}}
+        edges: {type: array, items: {$ref: '#/components/schemas/TopologyEdge'}}
+        warnings: {type: array, items: {$ref: '#/components/schemas/TopologyWarning'}}
+        stale: {type: boolean}
+        collectedAt: {type: string, format: date-time}
+        lastSuccessAt: {type: string, format: date-time}
     MetricPoint:
       type: object
       required: [at, value]
