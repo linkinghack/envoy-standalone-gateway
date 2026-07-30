@@ -101,6 +101,88 @@ test("effective topology exposes labeled route flow, metrics, evidence and endpo
   }
 });
 
+test("design-maximum configuration graph stays interactive and bounded", async ({page}) => {
+  await page.addInitScript(() => {
+    const measurements: number[] = [];
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries()) measurements.push(entry.duration);
+    }).observe({type: "longtask", buffered: true});
+    (window as unknown as {__graphLongTasks: number[]}).__graphLongTasks = measurements;
+  });
+  await mockAuthenticatedGateway(page);
+  const objects = designMaximumObjects();
+  await page.route("**/api/v1/config/draft", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "rv-design-max", files: [{path: "config.d/all.yaml", content: ""}]})}));
+  await page.route(/\/api\/v1\/config\/objects(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: objects, total: objects.length, resourceVersion: "rv-design-max"})}));
+  await page.route("**/api/v1/config/schemas", async (route) => await route.fulfill({status: 200, contentType: "application/schema+json", body: JSON.stringify({oneOf: []})}));
+
+  await page.goto("/configuration");
+  const started = performance.now();
+  await page.getByRole("tab", {name: "Graph"}).click();
+  await expect(page.getByLabel("Editable gateway traffic graph")).toBeVisible({timeout: 10_000});
+  await expect(page.locator(".react-flow__node").first()).toBeVisible();
+  const firstInteractiveMs = performance.now() - started;
+  await page.getByRole("button", {name: "Fit all gateway objects"}).click();
+  await page.getByRole("button", {name: "Zoom out of gateway graph"}).click();
+  await page.getByRole("button", {name: "Zoom into gateway graph"}).click();
+  await page.waitForTimeout(100);
+  const browser = await page.evaluate(() => {
+    const memory = performance as Performance & {memory?: {usedJSHeapSize: number}};
+    const longTasks = (window as unknown as {__graphLongTasks: number[]}).__graphLongTasks;
+    return {heapBytes: memory.memory?.usedJSHeapSize ?? 0, maxLongTaskMs: Math.max(0, ...longTasks), longTaskCount: longTasks.length};
+  });
+  console.info(`[graph-benchmark] browser first-interactive=${firstInteractiveMs.toFixed(1)}ms heap=${browser.heapBytes}B max-long-task=${browser.maxLongTaskMs.toFixed(1)}ms count=${browser.longTaskCount}`);
+  if (process.env.ESGW_HEAP_SNAPSHOT) {
+    const session = await page.context().newCDPSession(page);
+    const chunks: string[] = [];
+    session.on("HeapProfiler.addHeapSnapshotChunk", ({chunk}: {chunk: string}) => chunks.push(chunk));
+    await session.send("HeapProfiler.enable");
+    await session.send("HeapProfiler.takeHeapSnapshot", {reportProgress: false});
+    console.info(`[graph-benchmark] heap-snapshot=${chunks.reduce((total, chunk) => total + Buffer.byteLength(chunk), 0)}B`);
+    await session.detach();
+  }
+  // These are contention-tolerant regression guards. The recorded single-worker
+  // baseline is kept in the Sprint evidence rather than encoded as a flaky CI SLA.
+  expect(firstInteractiveMs).toBeLessThan(10_000);
+  expect(browser.maxLongTaskMs).toBeLessThan(2_000);
+  if (browser.heapBytes) expect(browser.heapBytes).toBeLessThan(256 * 1024 * 1024);
+});
+
+test("graph workspaces use semantic lists on narrow reduced-motion screens", async ({page}) => {
+  await page.setViewportSize({width: 390, height: 844});
+  await page.emulateMedia({reducedMotion: "reduce"});
+  await mockAuthenticatedGateway(page);
+  const objects = [
+    {apiVersion: "esgw/v1alpha1", kind: "Listener", metadata: {name: "mobile"}, spec: {port: 8080, protocol: "HTTP"}},
+    {apiVersion: "esgw/v1alpha1", kind: "Route", metadata: {name: "mobile"}, spec: {listeners: ["mobile"], hostnames: ["mobile.example.test"], rules: []}},
+  ];
+  await page.route("**/api/v1/config/draft", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "rv-mobile", files: [{path: "config.d/mobile.yaml", content: ""}]})}));
+  await page.route(/\/api\/v1\/config\/objects(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: objects, total: objects.length, resourceVersion: "rv-mobile"})}));
+  await page.route("**/api/v1/config/schemas", async (route) => await route.fulfill({status: 200, contentType: "application/schema+json", body: JSON.stringify({oneOf: []})}));
+  await page.goto("/configuration");
+  await page.getByRole("tab", {name: "Graph"}).click();
+  await expect(page.getByLabel("Configuration graph list fallback")).toBeVisible();
+  await expect(page.getByLabel("Editable gateway traffic graph")).toBeHidden();
+  await page.getByLabel("Configuration graph list fallback").getByRole("button", {name: /mobile/}).first().click();
+  await expect(page.getByText("Identity & impact")).toBeVisible();
+  const transitionDuration = await page.getByRole("button", {name: "Save graph"}).evaluate((element) => getComputedStyle(element).transitionDuration);
+  expect(["0s", "0.00001s", "1e-05s"]).toContain(transitionDuration);
+
+  await page.route("**/api/v1/status/topology", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({
+    nodeId: "mobile-node", ready: true, readyStatus: "LIVE", stale: false,
+    collectedAt: "2026-07-31T12:00:00Z", lastSuccessAt: "2026-07-31T12:00:00Z",
+    envoy: {version: "1.39.0", state: "LIVE", uptime: 1, hot_restart_epoch: 0},
+    version: {expected: "1", observed: "1", status: "CONFIRMED", at: "2026-07-31T12:00:00Z", elapsed: 1},
+    nodes: [{id: "listener:mobile", kind: "listener", name: "mobile", protocol: "HTTP", summary: "0.0.0.0:8080"}],
+    edges: [], warnings: [],
+  })}));
+  await page.route(/\/api\/v1\/stats\/series(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [], total: 0, window: "15m0s"})}));
+  await page.goto("/topology");
+  await expect(page.getByLabel("Traffic topology list")).toBeVisible();
+  await expect(page.getByLabel("Read-only effective traffic graph observed from Envoy")).toBeHidden();
+  await page.getByLabel("Traffic topology list").getByRole("button", {name: /mobile/}).click();
+  await expect(page.getByText("Admin evidence")).toBeVisible();
+});
+
 test("configuration snapshots a Kubernetes Service into static endpoints", async ({page}) => {
   await mockAuthenticatedGateway(page);
   const upstream = {apiVersion: "esgw/v1alpha1", kind: "Upstream", metadata: {name: "payments"}, spec: {dns: {hostname: "payments.internal", port: 80}}};
@@ -167,4 +249,17 @@ async function mockAuthenticatedGateway(page: Page) {
     };
     await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify(payloads[path] ?? {})});
   });
+}
+
+function designMaximumObjects() {
+  const envelope = (kind: string, name: string, spec: Record<string, unknown>) => ({apiVersion: "esgw/v1alpha1", kind, metadata: {name}, spec});
+  return [
+    ...Array.from({length: 20}, (_, index) => envelope("Listener", `listener-${index}`, {port: 8000 + index, protocol: "HTTP"})),
+    ...Array.from({length: 100}, (_, index) => envelope("Upstream", `upstream-${index}`, {endpoints: [{address: `10.${Math.floor(index / 255)}.${index % 255}.1`, port: 8080}]})),
+    ...Array.from({length: 200}, (_, index) => envelope("Route", `route-${index}`, {
+      listeners: [`listener-${index % 20}`],
+      hostnames: [`service-${index}.example.com`],
+      rules: [{name: "main", match: {path: {prefix: `/service-${index}/`}, methods: ["GET"]}, backends: [{upstream: `upstream-${index % 100}`}]}],
+    })),
+  ];
 }

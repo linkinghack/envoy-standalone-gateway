@@ -14,14 +14,16 @@ import {
   type EdgeProps,
   type Node,
   type NodeProps,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {AlertTriangle, Boxes, ChevronRight, ExternalLink, Network, Search} from "lucide-react";
-import {useCallback, useMemo, useState} from "react";
+import {memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent} from "react";
 import {Link} from "react-router-dom";
 import {Badge} from "../../components/ui/badge";
 import {Button} from "../../components/ui/button";
 import {Input} from "../../components/ui/field";
+import {useReducedMotion} from "../../hooks/use-reduced-motion";
 import {cn, formatTime} from "../../lib/utils";
 import {
   projectRuntimeTopology,
@@ -53,11 +55,24 @@ type CanvasNode = Node<CanvasNodeData, "runtime">;
 type CanvasEdgeData = {topology: TopologyEdge; onSelect: (id: string) => void};
 type CanvasEdge = Edge<CanvasEdgeData, "runtime">;
 
-const nodeTypes = {runtime: RuntimeNode};
-const edgeTypes = {runtime: RuntimeEdge};
+const nodeTypes = {runtime: memo(RuntimeNode)};
+const edgeTypes = {runtime: memo(RuntimeEdge)};
 const protocols: TopologyFilters["protocol"][] = ["all", "HTTP", "HTTPS", "TCP", "TLS", "UDP"];
 const healthValues: TopologyFilters["health"][] = ["all", "HEALTHY", "DEGRADED", "UNHEALTHY", "UNKNOWN"];
 const windows: WindowValue[] = ["5m", "15m", "1h", "6h"];
+const graphAriaLabels = {
+  "node.a11yDescription.default": "Press Enter or Space to inspect this observed Envoy resource. Press Escape to clear selection.",
+  "node.a11yDescription.keyboardDisabled": "Press Enter or Space to inspect this observed Envoy resource.",
+  "node.a11yDescription.ariaLiveMessage": ({direction, x, y}: {direction: string; x: number; y: number}) => `Observed resource moved ${direction} to ${x}, ${y}.`,
+  "edge.a11yDescription.default": "Press Enter or Space to inspect this observed traffic relationship. Press Escape to clear selection.",
+  "controls.ariaLabel": "Observed topology viewport controls",
+  "controls.zoomIn.ariaLabel": "Zoom into observed topology",
+  "controls.zoomOut.ariaLabel": "Zoom out of observed topology",
+  "controls.fitView.ariaLabel": "Fit all observed resources",
+  "controls.interactive.ariaLabel": "Toggle topology interaction",
+  "minimap.ariaLabel": "Observed topology overview",
+  "handle.ariaLabel": "Observed relationship endpoint",
+} as const;
 
 export default function RuntimeTopologyWorkspace({topology, metricProvider, metricsPending, metricsError, window, onWindowChange}: WorkspaceProps) {
   const [search, setSearch] = useState("");
@@ -67,11 +82,15 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
   const [expandedClusters, setExpandedClusters] = useState<Set<string>>(() => new Set());
   const [selectedNodeID, setSelectedNodeID] = useState("");
   const [selectedEdgeID, setSelectedEdgeID] = useState("");
+  const flowRef = useRef<ReactFlowInstance<CanvasNode, CanvasEdge> | null>(null);
+  const reducedMotion = useReducedMotion();
 
   const projection = useMemo(() => projectRuntimeTopology(topology, {search, protocol, health, ownership, expandedClusters}), [topology, search, protocol, health, ownership, expandedClusters]);
   const selectedNode = topology.nodes.find((node) => node.id === selectedNodeID);
   const selectedEdge = topology.edges.find((edge) => edge.id === selectedEdgeID);
   const selectEdge = useCallback((id: string) => { setSelectedEdgeID(id); setSelectedNodeID(""); }, []);
+  const selectNode = useCallback((id: string) => { setSelectedNodeID(id); setSelectedEdgeID(""); }, []);
+  const clearSelection = useCallback(() => { setSelectedNodeID(""); setSelectedEdgeID(""); }, []);
   const toggleEndpoints = useCallback((id: string) => {
     setExpandedClusters((current) => {
       const next = new Set(current);
@@ -109,8 +128,17 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
     setOwnership("all");
   };
   const filtersActive = Boolean(search || protocol !== "all" || health !== "all" || ownership !== "all");
+  useEffect(() => {
+    if (!selectedNodeID || !flowRef.current) return;
+    void flowRef.current.fitView({nodes: [{id: selectedNodeID}], padding: .35, duration: reducedMotion ? 0 : 180});
+  }, [selectedNodeID, reducedMotion]);
+  const handleWorkspaceKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape") return;
+    clearSelection();
+  };
 
-  return <section className="overflow-hidden rounded-lg border border-line bg-paper shadow-panel" aria-label="Observed Envoy traffic topology">
+  return <section className="overflow-hidden rounded-lg border border-line bg-paper shadow-panel" aria-label="Observed Envoy traffic topology" onKeyDown={handleWorkspaceKeyDown}>
+    <div className="sr-only" aria-live="polite">{selectedNode ? `${selectedNode.kind} ${selectedNode.name} selected` : selectedEdge ? `${selectedEdge.match?.ariaLabel ?? selectedEdge.kind} selected` : "Topology selection cleared"}</div>
     <div className="flex flex-wrap items-end gap-2 border-b border-line bg-white p-3">
       <div className="relative min-w-[220px] flex-1 md:max-w-xs">
         <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
@@ -128,7 +156,7 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
     {topology.warnings.length ? <details className="border-b border-warning/30 bg-amber-50 px-4 py-3 text-xs text-amber-950"><summary className="cursor-pointer font-semibold">{topology.warnings.length} topology fragment{topology.warnings.length === 1 ? "" : "s"} could not be fully decoded</summary><ul className="mt-2 grid gap-1 pl-4 leading-5">{topology.warnings.map((warning, index) => <li key={`${warning.resourcePath}-${index}`}>{warning.resourcePath ? <code>{warning.resourcePath}: </code> : null}{warning.message}</li>)}</ul></details> : null}
     {metricsError ? <div className="flex items-center gap-2 border-b border-warning/30 bg-amber-50 px-4 py-3 text-xs text-amber-950" role="status"><AlertTriangle size={15} /><span>Topology is current, but metric overlay is unavailable: {metricsError}</span></div> : null}
 
-    <div className="grid min-h-[690px] xl:grid-cols-[minmax(0,1fr)_360px]">
+    <div className="relative grid min-h-[690px] xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="min-w-0 border-b border-line xl:border-b-0 xl:border-r">
         <div className="hidden h-[690px] bg-canvas lg:block">
           {nodes.length ? <ReactFlow<CanvasNode, CanvasEdge>
@@ -137,9 +165,12 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
             edges={edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
-            onNodeClick={(_, node) => { setSelectedNodeID(node.id); setSelectedEdgeID(""); }}
+            onInit={(instance) => { flowRef.current = instance; }}
+            onNodeClick={(_, node) => selectNode(node.id)}
             onEdgeClick={(_, edge) => selectEdge(edge.id)}
-            onPaneClick={() => { setSelectedNodeID(""); setSelectedEdgeID(""); }}
+            onPaneClick={clearSelection}
+            autoPanOnNodeFocus
+            deleteKeyCode={null}
             nodesDraggable={false}
             nodesConnectable={false}
             edgesFocusable
@@ -150,6 +181,7 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
             maxZoom={1.8}
             proOptions={{hideAttribution: true}}
             aria-label="Read-only effective traffic graph observed from Envoy"
+            ariaLabelConfig={graphAriaLabels}
           >
             <Background color="rgb(var(--line))" gap={28} size={1} />
             <Controls showInteractive={false} />
@@ -159,16 +191,16 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
 
         <div className="grid gap-2 bg-canvas p-3 lg:hidden" aria-label="Traffic topology list">
           <p className="mb-1 text-sm font-semibold">Observed traffic resources</p>
-          {nodes.map((node) => <button key={node.id} className="flex min-h-16 items-center gap-3 rounded-md border border-line bg-white p-3 text-left" onClick={() => { setSelectedNodeID(node.id); setSelectedEdgeID(""); }}>
+          {nodes.map((node) => <button key={node.id} className="flex min-h-16 items-center gap-3 rounded-md border border-line bg-white p-3 text-left" onClick={() => selectNode(node.id)}>
             <span className="h-3 w-3 shrink-0 rounded-full" style={{background: nodeColor(node.data.topology)}} />
-            <span className="min-w-0 flex-1"><span className="block truncate font-mono text-sm font-medium">{node.data.topology.name}</span><span className="block truncate text-xs text-muted">{node.data.topology.kind} · {node.data.topology.summary ?? "observed resource"}</span></span><ChevronRight size={16} className="text-muted" />
+            <span className="min-w-0 flex-1"><span className="block truncate font-mono text-sm font-medium">{node.data.topology.name}</span><span className="block truncate text-xs text-muted">{node.data.topology.kind}{node.data.topology.health ? ` · ${node.data.topology.health}` : ""} · {node.data.topology.summary ?? "observed resource"}</span></span><ChevronRight size={16} className="text-muted" />
           </button>)}
           {!nodes.length ? <TopologyEmpty filtersActive={filtersActive} reset={resetFilters} /> : null}
           <p className="mt-3 text-xs leading-5 text-muted">The narrow-screen view preserves every observed resource and inspector detail without requiring precise canvas gestures.</p>
         </div>
       </div>
 
-      <TopologyInspector node={selectedNode} edge={selectedEdge} metricProvider={metricProvider} metricsPending={metricsPending} />
+      <div className="lg:absolute lg:inset-y-4 lg:right-4 lg:z-20 lg:w-[360px] lg:overflow-auto lg:rounded-lg lg:border lg:border-line lg:shadow-xl xl:static xl:w-auto xl:overflow-visible xl:rounded-none xl:border-0 xl:shadow-none"><TopologyInspector node={selectedNode} edge={selectedEdge} metricProvider={metricProvider} metricsPending={metricsPending} /></div>
     </div>
   </section>;
 }

@@ -11,7 +11,7 @@
 | T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 已完成 | T1、T2 |
 | T4 | Envoy typed runtime topology parser 与 `/status/topology` | 已完成 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 已完成 | T1、T4 |
-| T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 待开始 | T3、T5 |
+| T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 已完成 | T3、T5 |
 | T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 待开始 | T2~T6 |
 
 ## 开工基线
@@ -69,6 +69,18 @@
   stale/partial/missing/reset/metrics-error 状态均保留最后证据且不以 0 冒充
   缺值。Web 30/30 单测、6/6 mocked Playwright、全量 Go 测试及生产构建
   通过；页面与 workspace 均为独立 lazy chunks。
+- 2026-07-31：T6 完成。配置命令历史改为实体级最小正反补丁，保留 500ms
+  合并与 100 步上限；Graph 补齐产品语义 ARIA、live region、focus pan、
+  Escape 清选、Delete 影响确认、方向键/Shift 移动，以及 1024~1279px
+  overlay inspector、<1024px 语义列表和 reduced-motion。409 保留本地
+  working graph，并提供变更摘要下载与显式 reload；empty/error/partial/
+  dirty/reset 状态补齐。设计上限纯布局 158.6ms（320 node/400 edge），
+  单 Cluster 展开 500 Endpoint 为 184.7ms；单 worker Chromium 首次可交互
+  2717.7ms，load+fit/zoom 最大 long task 801.0ms，used heap 60.3MB，
+  CDP heap snapshot 119.82MB。Graph workspace gzip 15.16kB、runtime
+  workspace 6.69kB、Dagre 14.24kB、共享 React Flow chunk 58.80kB；
+  主 chunk 141.21kB。Web 36/36 单测、窄屏/reduced-motion 和 design-max
+  Playwright 定向验证、typecheck 与生产构建通过。
 
 ## 验收矩阵
 

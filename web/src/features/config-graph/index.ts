@@ -1,6 +1,7 @@
 export {canConnect, listenerRouteIntent} from "./connections";
 export {connectObjects, createObject, deleteObject, disconnectEdge, renameObject, reorderRule, setNodePosition, updateObject} from "./commands";
 export {designMaxGraphFixture, smallGraphFixture} from "./fixtures";
+export {applyModelPatch, commitJournal, createJournal, createModelPatch, redoJournal, undoJournal} from "./history";
 export {controlLabel, formatL4ForwardLabel, formatListenerRouteLabel, formatRuleConditionLabel} from "./labels";
 export {configNodeId, diffObjects, objectKey, projectConfig, relayoutConfig} from "./projection";
 export type {
