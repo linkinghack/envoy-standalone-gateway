@@ -173,6 +173,54 @@ rename 是一个领域命令，不是修改 React Flow node id 的副作用。
 “所有可配置项可编辑”不等于“所有字段都是节点”。此分层能保持图表达流量
 关系，同时让 schema form 继续覆盖完整字段。
 
+### 4.2.1 canonical / attachment / materialized instance
+
+多重引用不通过复制节点解决，而是显式区分三层身份：
+
+```ts
+type CanonicalRef = {
+  kind: "Gateway" | "Listener" | "Route" | "Upstream" | "Policy" | "Certificate";
+  name: string;
+};
+
+type AttachmentRef = {
+  owner: CanonicalRef;
+  path: string;       // e.g. spec.rules[1].backends[0]
+  target: CanonicalRef;
+};
+
+type RuntimeInstanceRef = {
+  nodeId: string;
+  resourcePath: string; // e.g. rc/public-https/vh/public-api/route/1
+  owner?: CanonicalRef;
+};
+```
+
+适用规则：
+
+- Policy、Route、Certificate 在配置图中只有一个 canonical entity，多处使用
+  通过 attachment 表达；
+- Upstream/Cluster 通常保持一个共享汇聚节点，多条 rule backend 边指向它；
+- 一个 Route 挂多个 Listener 时，配置图仍是一个 Route；运行图则按各自
+  RouteConfiguration 展开 materialized instance，避免掩盖单 Listener 生效
+  差异；
+- 托管 Certificate 是一个 canonical entity，但 Envoy 中的
+  `crt/<listener>/<n>` 是不同 materialized Secret instance；
+- inline Policy 即使内容相同也不是共享对象，不做 canonical 去重；
+- Endpoint 不按相同 `address:port` 跨 Cluster 合并。
+
+三层模型不新增持久化：
+
+| 层 | 数据来源/真源 | 生命周期 |
+|---|---|---|
+| canonical entity | 现有 YAML 对象或证书库 | 按现有草稿/版本/证书语义持久化 |
+| attachment | `listeners/backends/forward/policies/certificate ref` 等现有字段 | 随 canonical 配置持久化 |
+| materialized instance | Envoy admin snapshot | 仅 M-STATE 当前内存快照，刷新即替换 |
+| canvas position | browser layout store | 展示偏好，可清除、可自动重算 |
+
+因此不建立 Graph node/edge 数据库表，也不把 materialized instance 写入
+SQLite、YAML 或版本快照。未来共享 layout 只能作为独立用户偏好实现。
+
 ### 4.3 边与配置字段
 
 | 边 | 方向 | 配置 mutation | 约束 |
@@ -185,6 +233,33 @@ rename 是一个领域命令，不是修改 React Flow node id 的副作用。
 
 边 label 显示 match 摘要、weight 或 policy scope；删除边前在右侧检查器显示
 将被修改的 JSON path。
+
+#### 4.3.1 Route 条件标签规范
+
+Route 的选择语义分两级展示，保持协议“先挑域名，再从上往下”的真实顺序：
+
+| 边 | 主标签 | 次要标签 |
+|---|---|---|
+| Listener → Route | `host api.example.com` / `host *` | TLS passthrough 使用 `SNI *.example.com` |
+| rule → backend | `#2 GET,POST · /users/*` | `+2 headers · +1 query · weight 90` |
+| rule → redirect | `#3 GET · /legacy/*` | `redirect 301` |
+| rule → direct response | `#4 * · /healthz` | `direct 200` |
+| L4 forward | `TCP forward` / `TLS · SNI ...` / `UDP forward` | target Upstream |
+
+格式化规则：
+
+- exact/prefix/regex 明确显示类型，prefix 可用人读的 `/*` 摘要但完整值进入
+  `aria-label`；
+- methods 为空显示 `ANY`，不得误写成 `GET`；
+- headers/query 条件默认显示数量，边获得 focus、hover 或在检查器中选择后
+  展开完整 name/operator/value；
+- rule priority `#N` 必须出现，因为顺序就是协议语义；
+- 多后端不能把同 Route→Upstream 的不同 rule/backend edge 错误合并，edge
+  ID 至少包含 route、rule name/index、backend index；
+- 标签文字使用 11~12px 的可读下限；边可 Tab 聚焦，完整条件通过
+  `aria-label` 和检查器文本提供；
+- 配置图从 working object 生成标签；运行图只从实际 Envoy match/action
+  生成，不用草稿补齐。
 
 ### 4.4 Connection matrix
 
@@ -344,6 +419,10 @@ type TopologyEdge struct {
 }
 ```
 
+`owner` 指向 canonical entity；每个 `TopologyNode.ID/resourcePath` 指向
+materialized instance。同一 Route owner 可以同时出现在多个 Listener 的
+RouteConfiguration 下，这是运行事实，不做跨 Listener 折叠。
+
 稳定 ID：
 
 - `listener:<envoy-resource-name>`
@@ -472,6 +551,8 @@ interface TopologyMetricProvider {
 - palette 可点击创建，也可拖入 canvas；
 - 单击节点/边打开右侧检查器，双击不承担唯一动作；
 - rule 在 Route 节点中保序显示，“先挑域名，再从上往下”文案常驻；
+- Route 相关边常驻显示 hostname/SNI、priority、path、method 摘要；完整
+  header/query/regex 可在边 focus 或检查器展开；
 - toolbar：undo、redo、auto layout、fit、zoom、折叠 Endpoint/Policy；
 - canvas 不用弹窗编辑字段；
 - 保存 Graph 后仍需现有 validate/preview/publish 安全链路。
@@ -491,6 +572,8 @@ interface TopologyMetricProvider {
 - 继承 DESIGN.md 的浅色操作台、graphite、cobalt 与 IBM Plex；
 - node kind 用 icon + 标题 + `aria-roledescription`，不只靠颜色；
 - traffic edge 实线带箭头；policy edge 虚线；selected 用 cobalt；
+- Route edge label 使用可读 11~12px mono/sans 文本与纯色底，不允许因缩放
+  变成无法阅读的装饰文字；低 zoom 时折叠为 match count，聚焦自动展开；
 - green/amber/red 仅表达健康、stale、error；
 - 不使用发光、渐变文字、玻璃卡片或持续动画；
 - 画布网格是实际定位工具，可保留轻量点阵/网格。
@@ -559,6 +642,8 @@ interface TopologyMetricProvider {
 ### 11.2 Web pure functions
 
 - `projectConfig` snapshot 与稳定 ID；
+- canonical/attachment/runtime instance 身份不混淆，Route 多 Listener 与
+  Certificate 多 Listener fixture 不被错误去重；
 - no-op projection 产生 zero mutation；
 - connection matrix 全组合；
 - listener/route/upstream/policy connect/disconnect；
@@ -570,6 +655,8 @@ interface TopologyMetricProvider {
 ### 11.3 Components/a11y
 
 - pointer drag connect 与 inspector keyboard connect 结果相同；
+- Route edge label 可聚焦，屏幕阅读器读出 hostname/path/method/header/query
+  与 rule priority；
 - focus、selection、delete confirmation、ARIA label/live message；
 - reduced-motion 与窄屏降级；
 - dirty/conflict/error/empty/loading/stale。

@@ -31,6 +31,9 @@
   cluster 关系。
 - 2026-07-30：完成 Sprint requirements、technical design、ADR 与 T1~T7
   拆分；尚未开始功能代码。
+- 2026-07-30：设计复核确认 canonical entity / attachment / materialized
+  instance 三层身份；不新增领域持久化。补充 Route 流量边 hostname/SNI、
+  rule priority、path、method 与复杂 match 摘要/ARIA 要求。
 
 ## 验收矩阵
 

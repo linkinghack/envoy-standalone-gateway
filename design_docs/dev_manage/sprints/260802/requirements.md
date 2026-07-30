@@ -63,6 +63,12 @@ Graph 编辑视图。
 3. 所有 pointer-only 交互必须在检查器中提供键盘等价操作。
 4. 状态过期时必须保留最后快照并明确标记 stale，不得继续表现为 live。
 5. 不支持安全结构化编辑的字段必须保留，绝不能被 Graph 保存吞掉。
+6. Route 相关流量边必须显示筛选条件摘要：hostname/SNI、rule 顺序、URL
+   path、HTTP method；header/query/regex 条件可聚焦展开，不得只藏在节点
+   表单中。
+7. Policy、Route、Upstream、Certificate 等共享实体遵循 canonical entity /
+   attachment / materialized instance 三层身份，禁止用多个可编辑副本表达
+   同一个配置对象。
 
 ## 验收标准
 
@@ -80,7 +86,8 @@ Graph 编辑视图。
 - **A6 指标插槽**：route/cluster/listener 节点可显示已有 QPS、连接、
   2xx/5xx、P99 和健康数据；无可归属指标时显示 `—`，不估算、不伪造。
 - **A7 可用性**：键盘可选择节点、移动节点、创建/删除关系并打开检查器；
-  状态不只靠颜色；reduced motion 生效；窄屏提供列表/检查器降级。
+  Route 边标签可聚焦并读出完整 match；状态不只靠颜色；reduced motion
+  生效；窄屏提供列表/检查器降级。
 - **A8 规模与质量**：默认折叠 Endpoint 时，20 Listener、100 Upstream、
   200 rule 的设计上界可交互；图功能懒加载且指标刷新不触发布局重算；Go、
   Web、OpenAPI、e2e 与嵌入产物门禁全绿。

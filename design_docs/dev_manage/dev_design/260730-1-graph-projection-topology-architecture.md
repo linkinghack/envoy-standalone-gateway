@@ -27,6 +27,40 @@
 6. **展示布局不是领域数据。** 首版手工位置存浏览器布局存储，按对象稳定
    ID 保存；不会写入网关协议、版本快照或 Envoy 资源。自动布局引擎通过
    `GraphLayoutEngine` 接口隔离。
+7. **共享对象使用三层身份模型。**
+   - canonical entity：唯一配置对象，如 `Policy/auth-required`、
+     `Route/public-api`、`Upstream/user-service` 或证书库对象；
+   - attachment：对象在某个 JSON path 上的引用，如 Route 挂 Listener、
+     rule 挂 Upstream、Policy 挂 Listener/Route/rule；
+   - materialized instance：canonical entity 经编译后在特定 Listener、
+     RouteConfiguration、VirtualHost 或 Secret 中形成的 Envoy 运行实例。
+   三层都是现有数据的身份解释，不增加独立领域存储。
+
+## 持久化边界
+
+| 层 | 真源 | 是否增加存储 |
+|---|---|---|
+| canonical entity | 现有 `config.d/*.yaml`；托管证书继续使用证书库 | 否 |
+| attachment | 现有 `spec.listeners`、`backends`、`forward`、`policies`、certificate `ref` 等字段 | 否 |
+| materialized instance | Envoy admin 当前快照，M-STATE 内存缓存 | 否 |
+| canvas layout | 浏览器本地 layout store，可丢、可重算 | 不进入领域/协议存储 |
+
+禁止建立 Graph 专用的“节点表/边表”来复制这些关系。未来若需要跨浏览器共享
+布局，可增加独立用户偏好 API，但它仍不属于配置协议和发布版本。
+
+## Route 条件边标签
+
+流量关系边必须携带可读的路由筛选摘要：
+
+- Listener → Route：HTTP 显示 hostname，TLS passthrough 显示 SNI；
+- rule → backend/terminal：显示 rule priority、path、method，并以计数提示
+  header/query 条件；weighted backend 同时显示配置 weight；
+- 完整 header/query/regex 条件在聚焦边或检查器中展开；
+- edge label 可聚焦且具有完整 `aria-label`，正文不小于 11px，不用不可读
+  的装饰性微型文字。
+
+运行图标签从实际 Envoy route match 生成；配置图标签从 working draft 生成，
+两者不能互相补全。
 
 ## 技术选型
 
