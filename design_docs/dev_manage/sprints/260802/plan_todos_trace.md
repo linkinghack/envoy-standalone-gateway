@@ -6,8 +6,8 @@
 
 | Task | 内容 | 状态 | 依赖 |
 |---|---|---|---|
-| T1 | Graph foundation、配置投影、自动布局与规模 fixture | 待开始 | — |
-| T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 待开始 | T1 mutation contract |
+| T1 | Graph foundation、配置投影、自动布局与规模 fixture | 已完成 | — |
+| T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 进行中 | T1 mutation contract |
 | T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 待开始 | T1、T2 |
 | T4 | Envoy typed runtime topology parser 与 `/status/topology` | 待开始 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 待开始 | T1、T4 |
@@ -34,6 +34,11 @@
 - 2026-07-30：设计复核确认 canonical entity / attachment / materialized
   instance 三层身份；不新增领域持久化。补充 Route 流量边 hostname/SNI、
   rule priority、path、method 与复杂 match 摘要/ARIA 要求。
+- 2026-07-31：T1 完成。精确引入 React Flow/Dagre，落地纯配置投影、
+  三层身份、稳定 node/attachment ID、连接矩阵、Route 条件/ARIA formatter、
+  可隔离替换的 LR layout engine 以及 small/design-max fixtures。
+  `npm run typecheck` 与 T1 6 项单测通过；设计上界投影为 320 nodes/400
+  traffic edges，未知字段与 no-op diff 均保持不变。
 
 ## 验收矩阵
 
