@@ -57,5 +57,5 @@ export function AuthPage({mode, onSubmit}: {mode: "bootstrap" | "login"; onSubmi
   </main>;
 }
 
-function BrandMark() { return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">E</span><div><p className="font-semibold">Envoy Standalone Gateway</p><p className="mt-1 text-xs text-white/45">Operations console</p></div></div>; }
+function BrandMark() { return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">C</span><div><p className="font-semibold">Capstan Gateway</p><p className="mt-1 text-xs text-white/45">Operations console</p></div></div>; }
 function AuthFeature({title, detail}: {title: string; detail: string}) { return <div className="border border-white/10 bg-white/[.04] p-4"><p className="text-sm font-semibold">{title}</p><p className="mt-1 text-xs text-white/45">{detail}</p></div>; }

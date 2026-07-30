@@ -59,5 +59,5 @@ export function AppShell({children}: {children: ReactNode}) {
 }
 
 function Brand({compact = false}: {compact?: boolean}) {
-  return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">E</span><div><div className="text-base font-semibold leading-tight">Envoy Gateway</div>{compact ? null : <div className="mt-1 text-[.65rem] font-medium uppercase tracking-[.12em] text-white/40">Standalone control plane</div>}</div></div>;
+  return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">C</span><div><div className="text-base font-semibold leading-tight">Capstan Gateway</div>{compact ? null : <div className="mt-1 text-[.65rem] font-medium uppercase tracking-[.12em] text-white/40">Standalone control plane</div>}</div></div>;
 }

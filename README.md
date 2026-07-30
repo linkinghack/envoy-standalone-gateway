@@ -1,4 +1,4 @@
-# Envoy Standalone Gateway
+# Capstan Gateway
 
 **A general-purpose standalone API gateway & reverse proxy based on Envoy, with a professional admin UI.**
 
@@ -38,7 +38,7 @@ A lightweight management plane (single binary + web UI) that drives one or more 
 
 ## Status
 
-[![ci](https://github.com/linkinghack/envoy-standalone-gateway/actions/workflows/ci.yaml/badge.svg)](https://github.com/linkinghack/envoy-standalone-gateway/actions/workflows/ci.yaml)
+[![ci](https://github.com/linkinghack/capstan-gateway/actions/workflows/ci.yaml/badge.svg)](https://github.com/linkinghack/capstan-gateway/actions/workflows/ci.yaml)
 
 ✅ **v1.0.0**: xDS/static delivery, managed or external Envoy, authenticated management API/UI, systemd/Docker/Kubernetes packaging, traffic statistics, versioned publish/rollback, and optional xDS mTLS. Start with the [10-minute quickstart](docs/quickstart.md); the independently consumable gateway protocol, JSON Schema, and conformance examples are in [`protocol/`](protocol/); see [`docs/`](docs/) for operations and security guidance and [`design_docs/`](design_docs/) for design history.
 
