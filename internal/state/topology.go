@@ -325,11 +325,20 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 			b.warn(filterPath, "cannot decode UDP proxy: "+err.Error())
 			continue
 		}
-		b.materializeL4(listenerID, listener.GetName(), udp.GetStatPrefix(), filterPath, nil, udp.GetCluster(), nil)
+		b.materializeL4(listenerID, listener.GetName(), udp.GetStatPrefix(), filterPath, nil, udpClusterName(&udp), nil)
 	}
 	node := b.nodes[listenerID]
 	node.Protocol = protocol
 	b.nodes[listenerID] = node
+}
+
+// udpClusterName preserves support for Envoy's legacy single-cluster UDP route
+// specifier. Matcher-based UDP routing cannot be represented as one topology
+// edge and is handled as partial evidence elsewhere.
+//
+//nolint:staticcheck // GetCluster is deprecated upstream but remains in supported Envoy dumps.
+func udpClusterName(config *udpproxyv3.UdpProxyConfig) string {
+	return config.GetCluster()
 }
 
 func (b *topologyBuilder) addRDSBinding(name string, binding listenerBinding) {
@@ -688,6 +697,7 @@ func methodsFromMatcher(value string) []string {
 	return strings.Split(regex, "|")
 }
 
+//nolint:staticcheck // Legacy match variants remain valid in supported Envoy config dumps.
 func headerMatcherSummary(matcher *routev3.HeaderMatcher) string {
 	switch spec := matcher.GetHeaderMatchSpecifier().(type) {
 	case *routev3.HeaderMatcher_StringMatch:

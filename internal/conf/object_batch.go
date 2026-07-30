@@ -15,10 +15,13 @@ import (
 	yamlv3 "gopkg.in/yaml.v3"
 )
 
+// MaxObjectBatchMutations bounds one atomic configuration object transaction.
 const MaxObjectBatchMutations = 500
 
+// ErrObjectBatchNative reports that object mutations cannot safely edit a native Envoy draft.
 var ErrObjectBatchNative = errors.New("conflict: object batch editing is unavailable for a native Envoy draft")
 
+// ObjectMutation describes one upsert or delete in an atomic object batch.
 type ObjectMutation struct {
 	Op       string
 	Kind     protocol.Kind
@@ -26,12 +29,14 @@ type ObjectMutation struct {
 	Document []byte
 }
 
+// AppliedObjectMutation identifies a mutation committed to the draft.
 type AppliedObjectMutation struct {
 	Op   string        `json:"op"`
 	Kind protocol.Kind `json:"kind"`
 	Name string        `json:"name"`
 }
 
+// ObjectBatchResult reports the new draft version and committed mutations.
 type ObjectBatchResult struct {
 	DraftResourceVersion string                  `json:"draftResourceVersion"`
 	Applied              []AppliedObjectMutation `json:"applied"`
