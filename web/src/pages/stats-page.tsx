@@ -12,7 +12,7 @@ import {cn, formatTime} from "../lib/utils";
 type StatsOverview = components["schemas"]["StatsOverview"];
 type SeriesView = components["schemas"]["SeriesView"];
 type WindowValue = "5m" | "15m" | "1h" | "6h";
-type Dimension = "route" | "cluster";
+type Dimension = "listener" | "route" | "cluster";
 
 const windows: WindowValue[] = ["5m", "15m", "1h", "6h"];
 
@@ -49,7 +49,7 @@ export function StatsPage() {
           {windows.map((value) => <button key={value} type="button" className={cn("min-h-9 px-3 font-mono text-[.68rem] uppercase tracking-wide text-muted transition hover:bg-ink/[.06] hover:text-ink", window === value && "bg-ink text-paper hover:bg-ink hover:text-paper")} aria-pressed={window === value} onClick={() => setWindow(value)}>{value}</button>)}
         </div>
         <div className="flex border border-ink bg-paper p-1" role="group" aria-label="Traffic dimension">
-          {(["route", "cluster"] as Dimension[]).map((value) => <button key={value} type="button" className={cn("min-h-9 px-3 font-mono text-[.68rem] uppercase tracking-wide text-muted transition hover:bg-ink/[.06] hover:text-ink", dimension === value && "bg-signal text-white hover:bg-signal hover:text-white")} aria-pressed={dimension === value} onClick={() => setDimension(value)}>{value}</button>)}
+          {(["listener", "route", "cluster"] as Dimension[]).map((value) => <button key={value} type="button" className={cn("min-h-9 px-3 font-mono text-[.68rem] uppercase tracking-wide text-muted transition hover:bg-ink/[.06] hover:text-ink", dimension === value && "bg-signal text-white hover:bg-signal hover:text-white")} aria-pressed={dimension === value} onClick={() => setDimension(value)}>{value}</button>)}
         </div>
       </div>}
     />

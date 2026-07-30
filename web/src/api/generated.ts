@@ -991,6 +991,8 @@ export interface components {
             resourcePath?: string;
             owner?: components["schemas"]["TopologyObjectRef"];
             summary?: string;
+            /** @enum {string} */
+            protocol?: "HTTP" | "HTTPS" | "TCP" | "TLS" | "UDP";
             health?: string;
             metricRefs?: components["schemas"]["TopologyMetricRef"][];
             endpoints?: components["schemas"]["TopologyEndpoint"][];

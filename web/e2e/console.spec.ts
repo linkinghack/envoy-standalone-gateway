@@ -49,6 +49,58 @@ test("traffic workbench switches window and dimension with bounded telemetry", a
   await expect(page.getByRole("button", {name: "1h"})).toHaveAttribute("aria-pressed", "true");
 });
 
+test("effective topology exposes labeled route flow, metrics, evidence and endpoint expansion", async ({page}) => {
+  await mockAuthenticatedGateway(page);
+  await page.route("**/api/v1/status/topology", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({
+    nodeId: "esgw-node",
+    ready: true,
+    readyStatus: "LIVE",
+    stale: false,
+    collectedAt: "2026-07-31T12:00:00Z",
+    lastSuccessAt: "2026-07-31T12:00:00Z",
+    envoy: {version: "1.39.0", state: "LIVE", uptime: 120000000000, hot_restart_epoch: 0},
+    version: {expected: "42", observed: "42", status: "CONFIRMED", at: "2026-07-31T12:00:00Z", elapsed: 1000000},
+    nodes: [
+      {id: "listener:public", kind: "listener", name: "lis/public", protocol: "HTTP", summary: "0.0.0.0:8080", owner: {kind: "Listener", name: "public"}, resourcePath: "config_dump.listeners[0]", metricRefs: [{dimension: "listener", name: "lis/public"}]},
+      {id: "vhost:shop", kind: "virtual_host", name: "vh/shop", summary: "shop.example.test", owner: {kind: "Route", name: "shop"}, resourcePath: "routeConfigs[0].virtualHosts[0]"},
+      {id: "route:shop:0", kind: "route", name: "rt/shop/main", summary: "#1 · GET|POST · prefix /api", owner: {kind: "Route", name: "shop"}, resourcePath: "routeConfigs[0].virtualHosts[0].routes[0]", metricRefs: [{dimension: "route", name: "rt/shop/main"}]},
+      {id: "cluster:catalog", kind: "cluster", name: "us/catalog", summary: "1 endpoints", health: "HEALTHY", owner: {kind: "Upstream", name: "catalog"}, metricRefs: [{dimension: "cluster", name: "us/catalog"}], endpoints: [{address: "10.0.0.8", port: 8080, health: "HEALTHY"}]},
+      {id: "endpoint:catalog:1", kind: "endpoint", name: "10.0.0.8:8080", summary: "HEALTHY", health: "HEALTHY"},
+    ],
+    edges: [
+      {id: "edge:listener-vhost", source: "listener:public", target: "vhost:shop", kind: "host", match: {hostnames: ["shop.example.test"], priority: 0, summary: "#1 · host shop.example.test", ariaLabel: "Route condition: host shop.example.test"}},
+      {id: "edge:vhost-route", source: "vhost:shop", target: "route:shop:0", kind: "route", match: {hostnames: ["shop.example.test"], methods: ["GET", "POST"], pathType: "prefix", path: "/api", headers: ["x-tenant=shop"], priority: 0, summary: "#1 · GET|POST · prefix /api · x-tenant=shop", ariaLabel: "Route condition: host shop.example.test, methods GET POST, prefix /api, header x-tenant=shop"}},
+      {id: "edge:route-cluster", source: "route:shop:0", target: "cluster:catalog", kind: "backend", weight: 100},
+      {id: "edge:cluster-endpoint", source: "cluster:catalog", target: "endpoint:catalog:1", kind: "endpoint"},
+    ],
+    warnings: [],
+  })}));
+  await page.route(/\/api\/v1\/stats\/series(?:\?.*)?$/, async (route) => {
+    const dimension = new URL(route.request().url()).searchParams.get("dimension") ?? "route";
+    const name = dimension === "listener" ? "lis/public" : dimension === "cluster" ? "us/catalog" : "rt/shop/main";
+    await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [
+      {key: {dim: dimension, name, metric: "requests_total"}, kind: "counter", points: [{at: "2026-07-31T12:00:00Z", value: 12}]},
+      {key: {dim: dimension, name, metric: "responses_2xx"}, kind: "counter", points: [{at: "2026-07-31T12:00:00Z", value: 11}]},
+      {key: {dim: dimension, name, metric: "responses_5xx"}, kind: "counter", points: [{at: "2026-07-31T12:00:00Z", value: 1}]},
+    ], total: 3, window: "15m0s"})});
+  });
+
+  await page.goto("/topology");
+  await expect(page.getByRole("heading", {name: "Effective traffic topology"})).toBeVisible();
+  await expect(page.getByRole("button", {name: /Route condition: host shop\.example\.test, methods GET POST/})).toBeVisible();
+  await page.getByRole("button", {name: /Route condition: host shop\.example\.test, methods GET POST/}).click();
+  await expect(page.getByText("x-tenant=shop", {exact: true})).toBeVisible();
+  await expect(page.getByText("This edge does not claim synthetic QPS.")).toBeVisible();
+  await page.getByRole("button", {name: "Show 1 endpoint"}).click();
+  await expect(page.getByText("10.0.0.8:8080").first()).toBeVisible();
+  await page.getByText("us/catalog", {exact: true}).first().click();
+  await expect(page.getByRole("link", {name: "Open configuration"})).toHaveAttribute("href", "/configuration?kind=Upstream&name=catalog");
+  await expect(page.getByText("11.0 2xx").first()).toBeVisible();
+  if (process.env.ESGW_TOPOLOGY_SCREENSHOT) {
+    await page.screenshot({path: process.env.ESGW_TOPOLOGY_SCREENSHOT, fullPage: true});
+  }
+});
+
 test("configuration snapshots a Kubernetes Service into static endpoints", async ({page}) => {
   await mockAuthenticatedGateway(page);
   const upstream = {apiVersion: "esgw/v1alpha1", kind: "Upstream", metadata: {name: "payments"}, spec: {dns: {hostname: "payments.internal", port: 80}}};

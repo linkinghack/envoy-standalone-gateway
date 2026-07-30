@@ -45,6 +45,7 @@ type TopologyNode struct {
 	ResourcePath string          `json:"resourcePath,omitempty"`
 	Owner        *ObjectRef      `json:"owner,omitempty"`
 	Summary      string          `json:"summary,omitempty"`
+	Protocol     string          `json:"protocol,omitempty"`
 	Health       string          `json:"health,omitempty"`
 	MetricRefs   []MetricRef     `json:"metricRefs,omitempty"`
 	Endpoints    []EndpointState `json:"endpoints,omitempty"`
@@ -261,12 +262,17 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 		Owner: resolveOwner(listener.GetName()), Summary: protoAddress(listener.GetAddress()),
 		MetricRefs: []MetricRef{{Dimension: "listener", Name: listener.GetName()}},
 	})
+	protocol := ""
 	for chainIndex, chain := range listener.GetFilterChains() {
 		sni := append([]string(nil), chain.GetFilterChainMatch().GetServerNames()...)
 		for filterIndex, filter := range chain.GetFilters() {
 			filterPath := fmt.Sprintf("%s.filterChains[%d].filters[%d]", path, chainIndex, filterIndex)
 			switch filter.GetName() {
 			case "envoy.filters.network.http_connection_manager":
+				protocol = "HTTP"
+				if transport := chain.GetTransportSocket(); transport != nil && strings.Contains(strings.ToLower(transport.GetName()), "tls") {
+					protocol = "HTTPS"
+				}
 				var hcm hcmv3.HttpConnectionManager
 				if err := unmarshalTypedConfig(filter.GetTypedConfig(), &hcm); err != nil {
 					b.warn(filterPath, "cannot decode HTTP connection manager: "+err.Error())
@@ -292,6 +298,10 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 					b.warn(filterPath, "HTTP connection manager has no RDS or inline route configuration")
 				}
 			case "envoy.filters.network.tcp_proxy":
+				protocol = "TCP"
+				if len(sni) > 0 {
+					protocol = "TLS"
+				}
 				var tcp tcpproxyv3.TcpProxy
 				if err := unmarshalTypedConfig(filter.GetTypedConfig(), &tcp); err != nil {
 					b.warn(filterPath, "cannot decode TCP proxy: "+err.Error())
@@ -307,6 +317,7 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 		if filter.GetName() != "envoy.filters.udp_listener.udp_proxy" {
 			continue
 		}
+		protocol = "UDP"
 		filterPath := fmt.Sprintf("%s.listenerFilters[%d]", path, filterIndex)
 		var udp udpproxyv3.UdpProxyConfig
 		if err := unmarshalTypedConfig(filter.GetTypedConfig(), &udp); err != nil {
@@ -315,6 +326,9 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 		}
 		b.materializeL4(listenerID, listener.GetName(), udp.GetStatPrefix(), filterPath, nil, udp.GetCluster(), nil)
 	}
+	node := b.nodes[listenerID]
+	node.Protocol = protocol
+	b.nodes[listenerID] = node
 }
 
 func (b *topologyBuilder) materializeL4(listenerID, listenerName, statPrefix, path string, sni []string, cluster string, weighted *tcpproxyv3.TcpProxy_WeightedCluster) {

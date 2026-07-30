@@ -13,7 +13,7 @@ const navigation = [
   {to: "/releases", label: "Publish & rollback", icon: Archive},
   {to: "/runtime", label: "Gateway health", icon: Activity},
   {to: "/stats", label: "Traffic metrics", icon: BarChart3},
-  {to: "/topology", label: "Traffic topology", icon: Network, future: true},
+  {to: "/topology", label: "Traffic topology", icon: Network},
 ];
 
 const utilityNavigation = [
@@ -42,8 +42,8 @@ export function AppShell({children}: {children: ReactNode}) {
         <div className="hidden border-b border-white/10 p-6 lg:block"><Brand /></div>
         <nav aria-label="Primary" className="flex-1 overflow-auto px-3 py-5">
           <p className="mb-2 px-3 text-[.68rem] font-semibold uppercase tracking-[.12em] text-white/35">Gateway operations</p>
-          {navigation.map(({to, label, icon: Icon, future}) => <NavLink key={to} to={future ? "/" : to} end={to === "/"} onClick={() => setOpen(false)} className={({isActive}) => cn("group grid grid-cols-[22px_1fr_auto] items-center gap-3 rounded-md px-3 py-3 text-sm text-white/60 transition hover:bg-white/[.07] hover:text-white", isActive && !future && "bg-signal/[.18] text-white", future && "cursor-not-allowed opacity-40")}>
-            {({isActive}) => <><Icon size={16} /><span className="font-medium">{label}</span>{future ? <span className="text-[.62rem] text-white/35">Soon</span> : <span className={cn("h-1.5 w-1.5 rounded-full bg-white/20 transition group-hover:bg-signal", isActive && "bg-signal")} />}</>}
+          {navigation.map(({to, label, icon: Icon}) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({isActive}) => cn("group grid grid-cols-[22px_1fr_auto] items-center gap-3 rounded-md px-3 py-3 text-sm text-white/60 transition hover:bg-white/[.07] hover:text-white", isActive && "bg-signal/[.18] text-white")}>
+            {({isActive}) => <><Icon size={16} /><span className="font-medium">{label}</span><span className={cn("h-1.5 w-1.5 rounded-full bg-white/20 transition group-hover:bg-signal", isActive && "bg-signal")} /></>}
           </NavLink>)}
           <p className="mb-2 mt-7 px-3 text-[.68rem] font-semibold uppercase tracking-[.12em] text-white/35">Platform</p>
           {utilityNavigation.map(({to, label, icon: Icon}) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({isActive}) => cn("group flex items-center gap-3 rounded-md px-3 py-3 text-sm text-white/60 transition hover:bg-white/[.07] hover:text-white", isActive && "bg-white/[.1] text-white")}><Icon size={16} /> <span className="font-medium">{label}</span></NavLink>)}

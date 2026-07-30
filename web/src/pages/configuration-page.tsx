@@ -1,6 +1,7 @@
 import {useMutation, useQuery, useQueryClient} from "@tanstack/react-query";
 import {Braces, Check, FileCode2, Network, Plus, RefreshCw, Rocket, Save, Trash2, TriangleAlert} from "lucide-react";
 import {lazy, Suspense, useEffect, useMemo, useState} from "react";
+import {useSearchParams} from "react-router-dom";
 import type {components} from "../api/generated";
 import {api, csrfHeader, ManagementAPIError, unwrap} from "../api/client";
 import {PageHeading} from "../components/page-heading";
@@ -26,6 +27,7 @@ type FormObject = Record<string, unknown>;
 const kinds: ConfigKind[] = ["Gateway", "Listener", "Route", "Upstream", "Policy", "EnvoyResources"];
 
 export function ConfigurationPage() {
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
   const draft = useQuery({queryKey: ["config", "draft"], queryFn: async () => unwrap<Draft>(await api.GET("/config/draft"))});
   const objects = useQuery({queryKey: ["config", "objects"], queryFn: async () => unwrap<ObjectList>(await api.GET("/config/objects"))});
@@ -65,6 +67,15 @@ export function ConfigurationPage() {
   useEffect(() => {
     if (activeObject) setFormValue({...activeObject});
   }, [activeObject?.kind, activeObject?.metadata.name, objects.data?.resourceVersion]);
+
+  useEffect(() => {
+    const kind = searchParams.get("kind") as ConfigKind | null;
+    const name = searchParams.get("name");
+    if (!kind || !name || !kinds.includes(kind) || !objects.data?.items.some((item) => item.kind === kind && item.metadata.name === name)) return;
+    setKindFilter(kind);
+    setSelectedKey(`${kind}:${name}`);
+    setView("objects");
+  }, [objects.data?.resourceVersion, searchParams]);
 
   const refreshConfig = async () => {
     await queryClient.invalidateQueries({queryKey: ["config"]});

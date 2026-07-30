@@ -1060,6 +1060,7 @@ components:
         resourcePath: {type: string}
         owner: {$ref: '#/components/schemas/TopologyObjectRef'}
         summary: {type: string}
+        protocol: {type: string, enum: [HTTP, HTTPS, TCP, TLS, UDP]}
         health: {type: string}
         metricRefs:
           type: array

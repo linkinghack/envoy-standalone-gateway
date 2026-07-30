@@ -249,19 +249,19 @@ func (e FileDiffStatus) Valid() bool {
 
 // Defines values for KubernetesServicePortProtocol.
 const (
-	SCTP KubernetesServicePortProtocol = "SCTP"
-	TCP  KubernetesServicePortProtocol = "TCP"
-	UDP  KubernetesServicePortProtocol = "UDP"
+	KubernetesServicePortProtocolSCTP KubernetesServicePortProtocol = "SCTP"
+	KubernetesServicePortProtocolTCP  KubernetesServicePortProtocol = "TCP"
+	KubernetesServicePortProtocolUDP  KubernetesServicePortProtocol = "UDP"
 )
 
 // Valid indicates whether the value is a known member of the KubernetesServicePortProtocol enum.
 func (e KubernetesServicePortProtocol) Valid() bool {
 	switch e {
-	case SCTP:
+	case KubernetesServicePortProtocolSCTP:
 		return true
-	case TCP:
+	case KubernetesServicePortProtocolTCP:
 		return true
-	case UDP:
+	case KubernetesServicePortProtocolUDP:
 		return true
 	default:
 		return false
@@ -592,6 +592,33 @@ func (e TopologyNodeKind) Valid() bool {
 	case TopologyNodeKindTerminal:
 		return true
 	case TopologyNodeKindVirtualHost:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyNodeProtocol.
+const (
+	TopologyNodeProtocolHTTP  TopologyNodeProtocol = "HTTP"
+	TopologyNodeProtocolHTTPS TopologyNodeProtocol = "HTTPS"
+	TopologyNodeProtocolTCP   TopologyNodeProtocol = "TCP"
+	TopologyNodeProtocolTLS   TopologyNodeProtocol = "TLS"
+	TopologyNodeProtocolUDP   TopologyNodeProtocol = "UDP"
+)
+
+// Valid indicates whether the value is a known member of the TopologyNodeProtocol enum.
+func (e TopologyNodeProtocol) Valid() bool {
+	switch e {
+	case TopologyNodeProtocolHTTP:
+		return true
+	case TopologyNodeProtocolHTTPS:
+		return true
+	case TopologyNodeProtocolTCP:
+		return true
+	case TopologyNodeProtocolTLS:
+		return true
+	case TopologyNodeProtocolUDP:
 		return true
 	default:
 		return false
@@ -1577,19 +1604,23 @@ type TopologyMetricRefDimension string
 
 // TopologyNode defines model for TopologyNode.
 type TopologyNode struct {
-	Endpoints    *[]TopologyEndpoint  `json:"endpoints,omitempty"`
-	Health       *string              `json:"health,omitempty"`
-	Id           string               `json:"id"`
-	Kind         TopologyNodeKind     `json:"kind"`
-	MetricRefs   *[]TopologyMetricRef `json:"metricRefs,omitempty"`
-	Name         string               `json:"name"`
-	Owner        *TopologyObjectRef   `json:"owner,omitempty"`
-	ResourcePath *string              `json:"resourcePath,omitempty"`
-	Summary      *string              `json:"summary,omitempty"`
+	Endpoints    *[]TopologyEndpoint   `json:"endpoints,omitempty"`
+	Health       *string               `json:"health,omitempty"`
+	Id           string                `json:"id"`
+	Kind         TopologyNodeKind      `json:"kind"`
+	MetricRefs   *[]TopologyMetricRef  `json:"metricRefs,omitempty"`
+	Name         string                `json:"name"`
+	Owner        *TopologyObjectRef    `json:"owner,omitempty"`
+	Protocol     *TopologyNodeProtocol `json:"protocol,omitempty"`
+	ResourcePath *string               `json:"resourcePath,omitempty"`
+	Summary      *string               `json:"summary,omitempty"`
 }
 
 // TopologyNodeKind defines model for TopologyNode.Kind.
 type TopologyNodeKind string
+
+// TopologyNodeProtocol defines model for TopologyNode.Protocol.
+type TopologyNodeProtocol string
 
 // TopologyObjectRef defines model for TopologyObjectRef.
 type TopologyObjectRef struct {

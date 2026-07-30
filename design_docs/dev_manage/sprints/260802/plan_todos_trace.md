@@ -10,7 +10,7 @@
 | T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 已完成 | T1 mutation contract |
 | T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 已完成 | T1、T2 |
 | T4 | Envoy typed runtime topology parser 与 `/status/topology` | 已完成 | — |
-| T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 待开始 | T1、T4 |
+| T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 已完成 | T1、T4 |
 | T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 待开始 | T3、T5 |
 | T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 待开始 | T2~T6 |
 
@@ -59,6 +59,16 @@
   未改变配置协议。`GET /status/topology`、显式 OpenAPI Go/TypeScript 契约
   与 listener metrics dimension 已接入；state/api/contract/compile 定向测试
   和 Web typecheck 通过。
+- 2026-07-31：T5 完成。点亮 lazy `/topology` 与导航，新增只读
+  Listener → VHost → Route → Cluster → Endpoint/terminal 画布、默认折叠
+  Endpoint、search/protocol/health/ownership filters、低 zoom/focus Route
+  条件标签、evidence inspector、canonical owner 深链和窄屏列表。
+  `TopologyMetricProvider` 以 metricRefs join listener/route/cluster 的 QPS、
+  connections、2xx/5xx、success、P99、membership health；10s metric 更新与
+  15s topology 更新分离，不触发布局，weighted edge 只显示配置 weight。
+  stale/partial/missing/reset/metrics-error 状态均保留最后证据且不以 0 冒充
+  缺值。Web 30/30 单测、6/6 mocked Playwright、全量 Go 测试及生产构建
+  通过；页面与 workspace 均为独立 lazy chunks。
 
 ## 验收矩阵
 
