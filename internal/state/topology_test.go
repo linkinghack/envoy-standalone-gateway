@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	adminv3 "github.com/envoyproxy/go-control-plane/envoy/admin/v3"
+	bootstrapv3 "github.com/envoyproxy/go-control-plane/envoy/config/bootstrap/v3"
 	corev3 "github.com/envoyproxy/go-control-plane/envoy/config/core/v3"
 	listenerv3 "github.com/envoyproxy/go-control-plane/envoy/config/listener/v3"
 	routev3 "github.com/envoyproxy/go-control-plane/envoy/config/route/v3"
@@ -112,6 +113,94 @@ func TestParseTrafficTopologyKeepsValidResourcesWhenOneDumpEntryIsUnknown(t *tes
 	}
 	if len(topology.Warnings) != 1 || !strings.Contains(topology.Warnings[0].Message, "unsupported config dump type") {
 		t.Fatalf("warnings=%#v", topology.Warnings)
+	}
+}
+
+func TestParseTrafficTopologyAcceptsStructuredEnvoyHealthStatus(t *testing.T) {
+	t.Parallel()
+	clusters := []byte(`{
+		"cluster_statuses": [{
+			"name":"us/catalog",
+			"host_statuses":[{
+				"address":{"socket_address":{"address":"10.0.0.2","port_value":8080}},
+				"health_status":{
+					"eds_health_status":"HEALTHY",
+					"failed_active_health_check":true
+				},
+				"weight":2
+			}]
+		}]
+	}`)
+
+	topology := parseTrafficTopology([]byte(`{"configs":[]}`), clusters)
+	if len(topology.Nodes) != 2 || len(topology.Edges) != 1 {
+		t.Fatalf("topology=%#v", topology)
+	}
+	var endpoint *TopologyNode
+	for i := range topology.Nodes {
+		if topology.Nodes[i].Kind == "endpoint" {
+			endpoint = &topology.Nodes[i]
+		}
+	}
+	if endpoint == nil || endpoint.Health != "HEALTHY" {
+		t.Fatalf("endpoint=%#v", endpoint)
+	}
+	var cluster *TopologyNode
+	for i := range topology.Nodes {
+		if topology.Nodes[i].Kind == "cluster" {
+			cluster = &topology.Nodes[i]
+		}
+	}
+	if cluster == nil || len(cluster.Endpoints) != 1 ||
+		len(cluster.Endpoints[0].FailFlags) != 1 ||
+		cluster.Endpoints[0].FailFlags[0] != "failed_active_health_check" {
+		t.Fatalf("cluster=%#v", cluster)
+	}
+}
+
+func TestParseTrafficTopologyDeduplicatesStaticListenerBootstrapEvidence(t *testing.T) {
+	t.Parallel()
+	var dump adminv3.ConfigDump
+	if err := protojson.Unmarshal(observedTopologyDump(t), &dump); err != nil {
+		t.Fatal(err)
+	}
+	var listeners adminv3.ListenersConfigDump
+	if err := dump.Configs[0].UnmarshalTo(&listeners); err != nil {
+		t.Fatal(err)
+	}
+	var listener listenerv3.Listener
+	if err := listeners.DynamicListeners[0].ActiveState.Listener.UnmarshalTo(&listener); err != nil {
+		t.Fatal(err)
+	}
+	bootstrapDump, err := anypb.New(&adminv3.BootstrapConfigDump{
+		Bootstrap: &bootstrapv3.Bootstrap{
+			StaticResources: &bootstrapv3.Bootstrap_StaticResources{
+				Listeners: []*listenerv3.Listener{&listener},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dump.Configs = append(dump.Configs, bootstrapDump)
+	body, err := protojson.Marshal(&dump)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	topology := parseTrafficTopology(body, []byte(`{"cluster_statuses":[]}`))
+	routeNodes := 0
+	virtualHostNodes := 0
+	for _, node := range topology.Nodes {
+		switch node.Kind {
+		case "route":
+			routeNodes++
+		case "virtual_host":
+			virtualHostNodes++
+		}
+	}
+	if routeNodes != 3 || virtualHostNodes != 1 {
+		t.Fatalf("route nodes=%d, virtual hosts=%d: %#v", routeNodes, virtualHostNodes, topology.Nodes)
 	}
 }
 

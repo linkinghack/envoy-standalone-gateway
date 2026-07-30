@@ -911,11 +911,11 @@ func parseClusters(body []byte) []ClusterState {
 						PortValue uint32 `json:"port_value"`
 					} `json:"socket_address"`
 				} `json:"address"`
-				Health                  string `json:"health_status"`
-				Weight                  uint32 `json:"weight"`
-				FailedActiveHealthCheck bool   `json:"failed_active_health_check"`
-				FailedOutlierCheck      bool   `json:"failed_outlier_check"`
-				FailedActiveHcTimeout   bool   `json:"failed_active_hc_timeout"`
+				Health                  json.RawMessage `json:"health_status"`
+				Weight                  uint32          `json:"weight"`
+				FailedActiveHealthCheck bool            `json:"failed_active_health_check"`
+				FailedOutlierCheck      bool            `json:"failed_outlier_check"`
+				FailedActiveHcTimeout   bool            `json:"failed_active_hc_timeout"`
 			} `json:"host_statuses"`
 		} `json:"cluster_statuses"`
 	}
@@ -926,7 +926,8 @@ func parseClusters(body []byte) []ClusterState {
 	for _, c := range doc.Clusters {
 		cluster := ClusterState{Name: c.Name, Owner: resolveOwner(c.Name)}
 		for _, host := range c.Hosts {
-			health := strings.ToUpper(host.Health)
+			reportedHealth, nestedFlags := parseClusterHostHealth(host.Health)
+			health := strings.ToUpper(reportedHealth)
 			if health == "" {
 				health = "UNKNOWN"
 			} else if health == "HEALTHY" || health == "UNHEALTHY" || health == "DRAINING" || health == "TIMEOUT" {
@@ -936,17 +937,17 @@ func parseClusters(body []byte) []ClusterState {
 			} else {
 				health = "UNHEALTHY"
 			}
-			flags := make([]string, 0, 3)
+			flags := append([]string(nil), nestedFlags...)
 			if host.FailedActiveHealthCheck {
-				flags = append(flags, "failed_active_health_check")
+				flags = appendUnique(flags, "failed_active_health_check")
 			}
 			if host.FailedOutlierCheck {
-				flags = append(flags, "failed_outlier_check")
+				flags = appendUnique(flags, "failed_outlier_check")
 			}
 			if host.FailedActiveHcTimeout {
-				flags = append(flags, "failed_active_hc_timeout")
+				flags = appendUnique(flags, "failed_active_hc_timeout")
 			}
-			switch strings.ToLower(host.Health) {
+			switch strings.ToLower(reportedHealth) {
 			case "failed_active_health_check":
 				flags = appendUnique(flags, "failed_active_health_check")
 			case "failed_outlier_check":
@@ -965,6 +966,36 @@ func parseClusters(body []byte) []ClusterState {
 		out = append(out, cluster)
 	}
 	return out
+}
+
+func parseClusterHostHealth(raw json.RawMessage) (string, []string) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return "", nil
+	}
+	var legacy string
+	if json.Unmarshal(raw, &legacy) == nil {
+		return legacy, nil
+	}
+	var status struct {
+		EDSHealthStatus         string `json:"eds_health_status"`
+		FailedActiveHealthCheck bool   `json:"failed_active_health_check"`
+		FailedOutlierCheck      bool   `json:"failed_outlier_check"`
+		FailedActiveHcTimeout   bool   `json:"failed_active_hc_timeout"`
+	}
+	if json.Unmarshal(raw, &status) != nil {
+		return "", nil
+	}
+	flags := make([]string, 0, 3)
+	if status.FailedActiveHealthCheck {
+		flags = append(flags, "failed_active_health_check")
+	}
+	if status.FailedOutlierCheck {
+		flags = append(flags, "failed_outlier_check")
+	}
+	if status.FailedActiveHcTimeout {
+		flags = append(flags, "failed_active_hc_timeout")
+	}
+	return status.EDSHealthStatus, flags
 }
 
 func appendUnique(values []string, value string) []string {

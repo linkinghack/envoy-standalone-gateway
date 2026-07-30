@@ -179,6 +179,7 @@ echo "=== run real desktop console journeys"
 		export LD_LIBRARY_PATH="$PLAYWRIGHT_LIBS${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 	fi
 	ESGW_REAL_GATEWAY_URL="http://127.0.0.1:${API_PORT}" \
+		ESGW_REAL_PROXY_URL="http://127.0.0.1:${PROXY_PORT}/" \
 		ESGW_REAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
 		npx playwright test --project=real-desktop --workers=1
 )

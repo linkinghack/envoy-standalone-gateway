@@ -24,6 +24,8 @@ services:
       - /var/lib/esgw/config.d
       - -log-level
       - debug # A5：ACK 日志为 Debug 级（T3 级别取舍），e2e 以 debug 启动
+    environment:
+      ESGW_INITIAL_ADMIN_PASSWORD: xds-topology-e2e-password
     volumes:
       - ./esgw.yaml:/etc/esgw/esgw.yaml:ro
       # serve 的唯一配置真源必须是 dataDir/config.d；将同一份 S1 输入直接
@@ -36,6 +38,7 @@ services:
       - "${E2E_HTTP_PORT:-18080}:80"
       - "${E2E_HTTPS_PORT:-18443}:443"
       - "127.0.0.1:${E2E_ADMIN_PORT:-19901}:9901"
+      - "127.0.0.1:${E2E_API_PORT:-18082}:8080"
     networks:
       - e2e
   envoy:

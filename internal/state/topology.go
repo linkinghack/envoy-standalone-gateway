@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 
@@ -285,7 +286,7 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 						b.warn(filterPath, "RDS reference has no route config name")
 						continue
 					}
-					b.rdsBindings[name] = append(b.rdsBindings[name], listenerBinding{listenerID: listenerID, sni: sni})
+					b.addRDSBinding(name, listenerBinding{listenerID: listenerID, sni: sni})
 				case *hcmv3.HttpConnectionManager_RouteConfig:
 					name := spec.RouteConfig.GetName()
 					if name == "" {
@@ -293,7 +294,7 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 						spec.RouteConfig.Name = name
 					}
 					b.routes[name] = proto.Clone(spec.RouteConfig).(*routev3.RouteConfiguration)
-					b.rdsBindings[name] = append(b.rdsBindings[name], listenerBinding{listenerID: listenerID, sni: sni})
+					b.addRDSBinding(name, listenerBinding{listenerID: listenerID, sni: sni})
 				default:
 					b.warn(filterPath, "HTTP connection manager has no RDS or inline route configuration")
 				}
@@ -329,6 +330,15 @@ func (b *topologyBuilder) parseListener(listener *listenerv3.Listener, path stri
 	node := b.nodes[listenerID]
 	node.Protocol = protocol
 	b.nodes[listenerID] = node
+}
+
+func (b *topologyBuilder) addRDSBinding(name string, binding listenerBinding) {
+	for _, existing := range b.rdsBindings[name] {
+		if existing.listenerID == binding.listenerID && slices.Equal(existing.sni, binding.sni) {
+			return
+		}
+	}
+	b.rdsBindings[name] = append(b.rdsBindings[name], binding)
 }
 
 func (b *topologyBuilder) materializeL4(listenerID, listenerName, statPrefix, path string, sni []string, cluster string, weighted *tcpproxyv3.TcpProxy_WeightedCluster) {

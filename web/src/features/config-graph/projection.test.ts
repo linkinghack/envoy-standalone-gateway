@@ -61,6 +61,22 @@ describe("config graph projection", () => {
     expect(canConnect(listenerRouteIntent("tcp", "tcp-route"), tcp)).toEqual({allowed: true});
   });
 
+  it("allows a shared Policy on a whole Route or one ordered rule", () => {
+    const model = projectConfig(smallGraphFixture(), "rv-1");
+    expect(canConnect({
+      kind: "policy-attachment",
+      source: "config:Policy:audit",
+      target: "config:Route:public-api",
+      targetHandle: "policy",
+    }, model)).toEqual({allowed: true});
+    expect(canConnect({
+      kind: "policy-attachment",
+      source: "config:Policy:security-defaults",
+      target: "config:Route:public-api",
+      targetHandle: "rule:public-api:users:policy",
+    }, model)).toEqual({allowed: true});
+  });
+
   it("lays out the design maximum without losing nodes or edges", () => {
     const model = projectConfig(designMaxGraphFixture(), "rv-max");
     expect(model.nodes).toHaveLength(320);

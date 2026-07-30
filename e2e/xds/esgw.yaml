@@ -10,3 +10,12 @@ deliver:
     nodeID: esgw-node
     nodeCluster: esgw
     adminAddress: 0.0.0.0:9901
+api:
+  listen: 0.0.0.0:8080
+  topology: standalone
+state:
+  readyInterval: 200ms
+  statsInterval: 200ms
+  clustersInterval: 500ms
+  configInterval: 500ms
+  certsInterval: 30s

@@ -52,8 +52,9 @@ containers+=("$tcp_backend")
 
 start_tls_backend() {
 	local name=$1 address=$2 port=$3 cert=$4
-	"$docker_bin" create --name "$name" --network "$network" --ip "$address" "$envoy_image" \
-		sh -c "openssl s_server -quiet -accept $port -cert /tmp/tls.crt -key /tmp/tls.key -www" >/dev/null
+	"$docker_bin" create --name "$name" --network "$network" --ip "$address" --user 0 \
+		--entrypoint /bin/sh "$envoy_image" \
+		-c "chmod 0644 /tmp/tls.crt /tmp/tls.key && exec openssl s_server -quiet -accept $port -cert /tmp/tls.crt -key /tmp/tls.key -www" >/dev/null
 	"$docker_bin" cp "$root/testdata/certs/$cert.crt" "$name:/tmp/tls.crt"
 	"$docker_bin" cp "$root/testdata/certs/$cert.key" "$name:/tmp/tls.key"
 	"$docker_bin" start "$name" >/dev/null

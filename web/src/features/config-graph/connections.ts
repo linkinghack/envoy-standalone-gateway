@@ -37,7 +37,7 @@ export function canConnect(intent: ConnectionIntent, graph: EditorGraphModel): C
       return allowed;
     case "policy-attachment":
       if (source.role !== "policy" || !["gateway", "listener", "route"].includes(target.role)) return denied("Policies attach to a Gateway, Listener, Route, or an ordered Route rule.");
-      if (target.role === "route" && intent.targetHandle && !intent.targetHandle.startsWith(`rule:${target.canonical?.name}:`)) return denied("The selected rule handle does not belong to this Route.");
+      if (target.role === "route" && intent.targetHandle && intent.targetHandle !== "policy" && !intent.targetHandle.startsWith(`rule:${target.canonical?.name}:`)) return denied("The selected rule handle does not belong to this Route.");
       return allowed;
     case "certificate-attachment":
       return source.role === "certificate" && target.role === "listener" ? allowed : denied("Certificates attach only to Listener TLS configuration.");

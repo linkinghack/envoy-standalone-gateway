@@ -53,6 +53,10 @@ cleanup() {
 			echo "=== replace response" >&2
 			cat "$tmp/replace-response.json" >&2
 		fi
+		if [[ -s "$tmp/topology.json" ]]; then
+			echo "=== topology response" >&2
+			cat "$tmp/topology.json" >&2
+		fi
 		for response in bad-response.json bad-publish-response.json; do
 			if [[ -s "$tmp/$response" ]]; then
 				echo "=== $response" >&2
@@ -325,6 +329,35 @@ done
 wait "$stats_traffic_pid"
 [[ "$stats_ready" == true ]]
 
+echo "=== prove effective topology and endpoint health through the management API"
+topology_ready=false
+for _ in $(seq 1 40); do
+	api_get "/status/topology" "$tmp/topology.json"
+	if python3 - "$tmp/topology.json" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    topology = json.load(source)
+nodes = topology["nodes"]
+edges = topology["edges"]
+ids = {node["id"] for node in nodes}
+kinds = {node["kind"] for node in nodes}
+assert {"listener", "virtual_host", "route", "cluster", "endpoint"} <= kinds
+assert all(edge["source"] in ids and edge["target"] in ids for edge in edges)
+assert any(edge["kind"] == "backend" for edge in edges)
+assert any(edge["kind"] == "endpoint" for edge in edges)
+assert any(node["kind"] == "endpoint" and node.get("health") for node in nodes)
+assert any(edge.get("match", {}).get("hostnames") == ["gateway.test"] for edge in edges)
+PY
+	then
+		topology_ready=true
+		break
+	fi
+	sleep 0.25
+done
+[[ "$topology_ready" == true ]]
+
 echo "=== reject a bad draft without touching the live artifact"
 artifact_hash=$(docker exec "$GATEWAY" sha256sum /var/lib/esgw/envoy/envoy.yaml | awk '{print $1}')
 curl --noproxy '*' -fsS -b "$cookie" "http://127.0.0.1:${API_PORT}/api/v1/config/draft" >"$tmp/good-draft.json"
@@ -461,11 +494,28 @@ PY
 probe_traffic
 
 echo "=== exercise the embedded console against the real API"
+api_get "/config/versions?limit=10&offset=0" "$tmp/pre-browser-versions.json"
+pre_browser_versions=$(json_get "$tmp/pre-browser-versions.json" total)
 (
 	cd "$ROOT/web"
 	ESGW_REAL_GATEWAY_URL="http://127.0.0.1:${API_PORT}" \
+		ESGW_REAL_PROXY_URL="http://127.0.0.1:${PROXY_PORT}/" \
 		ESGW_REAL_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
 		npx playwright test --project=real-desktop --workers=1
 )
 
-echo "static-managed e2e: no-mount preview/publish/confirm/history/rollback, route+cluster stats, desktop UI, zero failed hot-restart probes"
+api_get "/config/versions?limit=20&offset=0" "$tmp/post-browser-versions.json"
+python3 - "$tmp/post-browser-versions.json" "$pre_browser_versions" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as source:
+    versions = json.load(source)
+baseline = int(sys.argv[2])
+assert versions["total"] == baseline + 3, versions
+latest = max(versions["items"], key=lambda item: item["id"])
+assert latest["state"] == "effective" and latest.get("rollbackOf") == 1, versions
+assert sorted(item.get("parentId") or 0 for item in versions["items"]) == list(range(versions["total"])), versions
+PY
+
+echo "static-managed e2e: Graph save/publish/topology/metrics/conflict plus no-mount preview/history/rollback passed"
