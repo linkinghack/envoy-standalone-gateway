@@ -80,6 +80,18 @@ type rollbackRequest struct {
 	Force   bool `json:"force"`
 }
 
+type objectBatchRequest struct {
+	ExpectedResourceVersion string                `json:"expectedResourceVersion"`
+	Mutations               []objectBatchMutation `json:"mutations"`
+}
+
+type objectBatchMutation struct {
+	Op     string          `json:"op"`
+	Kind   protocol.Kind   `json:"kind"`
+	Name   string          `json:"name"`
+	Object json.RawMessage `json:"object"`
+}
+
 type diagnostic struct {
 	Stage    string         `json:"stage"`
 	Source   map[string]any `json:"source,omitempty"`
@@ -100,6 +112,7 @@ func (a *ConfigAPI) Handlers() map[string]OperationHandler {
 		"getConfigDraft":           a.getDraft,
 		"replaceConfigDraft":       a.replaceDraft,
 		"listConfigObjects":        a.listObjects,
+		"batchConfigObjects":       a.batchObjects,
 		"getConfigObject":          a.getObject,
 		"putConfigObject":          a.putObject,
 		"deleteConfigObject":       a.deleteObject,
@@ -192,6 +205,31 @@ func (a *ConfigAPI) listObjects(w http.ResponseWriter, r *http.Request) {
 		items = append(items, record.Value)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total, "resourceVersion": draft.Hash})
+}
+
+func (a *ConfigAPI) batchObjects(w http.ResponseWriter, r *http.Request) {
+	var request objectBatchRequest
+	if !decodeJSON(w, r, &request) {
+		return
+	}
+	if request.ExpectedResourceVersion == "" {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "expectedResourceVersion is required")
+		return
+	}
+	mutations := make([]conf.ObjectMutation, 0, len(request.Mutations))
+	for _, mutation := range request.Mutations {
+		mutations = append(mutations, conf.ObjectMutation{
+			Op: mutation.Op, Kind: mutation.Kind, Name: mutation.Name, Document: mutation.Object,
+		})
+	}
+	a.mu.Lock()
+	result, err := conf.ApplyObjectBatch(a.DataDir, mutations, request.ExpectedResourceVersion)
+	a.mu.Unlock()
+	if err != nil {
+		writeConfigError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }
 
 func (a *ConfigAPI) getObject(w http.ResponseWriter, r *http.Request) {

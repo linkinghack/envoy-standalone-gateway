@@ -19,6 +19,24 @@ const (
 	SessionCookieScopes = "sessionCookie.Scopes"
 )
 
+// Defines values for AppliedObjectMutationOp.
+const (
+	AppliedObjectMutationOpDelete AppliedObjectMutationOp = "delete"
+	AppliedObjectMutationOpUpsert AppliedObjectMutationOp = "upsert"
+)
+
+// Valid indicates whether the value is a known member of the AppliedObjectMutationOp enum.
+func (e AppliedObjectMutationOp) Valid() bool {
+	switch e {
+	case AppliedObjectMutationOpDelete:
+		return true
+	case AppliedObjectMutationOpUpsert:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigKind.
 const (
 	ConfigKindEnvoyResources ConfigKind = "EnvoyResources"
@@ -244,6 +262,36 @@ func (e KubernetesServicePortProtocol) Valid() bool {
 	case TCP:
 		return true
 	case UDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ObjectBatchDeleteOp.
+const (
+	ObjectBatchDeleteOpDelete ObjectBatchDeleteOp = "delete"
+)
+
+// Valid indicates whether the value is a known member of the ObjectBatchDeleteOp enum.
+func (e ObjectBatchDeleteOp) Valid() bool {
+	switch e {
+	case ObjectBatchDeleteOpDelete:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ObjectBatchUpsertOp.
+const (
+	Upsert ObjectBatchUpsertOp = "upsert"
+)
+
+// Valid indicates whether the value is a known member of the ObjectBatchUpsertOp enum.
+func (e ObjectBatchUpsertOp) Valid() bool {
+	switch e {
+	case Upsert:
 		return true
 	default:
 		return false
@@ -655,6 +703,21 @@ func (e GetDraftDiffParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for BatchConfigObjectsParamsXESGWRequest.
+const (
+	BatchConfigObjectsParamsXESGWRequestN1 BatchConfigObjectsParamsXESGWRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the BatchConfigObjectsParamsXESGWRequest enum.
+func (e BatchConfigObjectsParamsXESGWRequest) Valid() bool {
+	switch e {
+	case BatchConfigObjectsParamsXESGWRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeleteConfigObjectParamsXESGWRequest.
 const (
 	DeleteConfigObjectParamsXESGWRequestN1 DeleteConfigObjectParamsXESGWRequest = "1"
@@ -837,13 +900,13 @@ func (e GetConfigVersionDiffParamsMode) Valid() bool {
 
 // Defines values for RollbackConfigVersionParamsXESGWRequest.
 const (
-	N1 RollbackConfigVersionParamsXESGWRequest = "1"
+	RollbackConfigVersionParamsXESGWRequestN1 RollbackConfigVersionParamsXESGWRequest = "1"
 )
 
 // Valid indicates whether the value is a known member of the RollbackConfigVersionParamsXESGWRequest enum.
 func (e RollbackConfigVersionParamsXESGWRequest) Valid() bool {
 	switch e {
-	case N1:
+	case RollbackConfigVersionParamsXESGWRequestN1:
 		return true
 	default:
 		return false
@@ -915,6 +978,16 @@ func (e ListStatsSeriesParamsWindow) Valid() bool {
 		return false
 	}
 }
+
+// AppliedObjectMutation defines model for AppliedObjectMutation.
+type AppliedObjectMutation struct {
+	Kind ConfigKind              `json:"kind"`
+	Name string                  `json:"name"`
+	Op   AppliedObjectMutationOp `json:"op"`
+}
+
+// AppliedObjectMutationOp defines model for AppliedObjectMutation.Op.
+type AppliedObjectMutationOp string
 
 // BootstrapState defines model for BootstrapState.
 type BootstrapState struct {
@@ -1094,6 +1167,42 @@ type MetricPoint struct {
 	At    time.Time `json:"at"`
 	Value *float64  `json:"value"`
 }
+
+// ObjectBatchDelete defines model for ObjectBatchDelete.
+type ObjectBatchDelete struct {
+	Kind ConfigKind          `json:"kind"`
+	Name string              `json:"name"`
+	Op   ObjectBatchDeleteOp `json:"op"`
+}
+
+// ObjectBatchDeleteOp defines model for ObjectBatchDelete.Op.
+type ObjectBatchDeleteOp string
+
+// ObjectBatchMutation defines model for ObjectBatchMutation.
+type ObjectBatchMutation struct {
+	union json.RawMessage
+}
+
+// ObjectBatchRequest defines model for ObjectBatchRequest.
+type ObjectBatchRequest struct {
+	ExpectedResourceVersion string                `json:"expectedResourceVersion"`
+	Mutations               []ObjectBatchMutation `json:"mutations"`
+}
+
+// ObjectBatchResult defines model for ObjectBatchResult.
+type ObjectBatchResult struct {
+	Applied              []AppliedObjectMutation `json:"applied"`
+	DraftResourceVersion string                  `json:"draftResourceVersion"`
+}
+
+// ObjectBatchUpsert defines model for ObjectBatchUpsert.
+type ObjectBatchUpsert struct {
+	Object ConfigObject        `json:"object"`
+	Op     ObjectBatchUpsertOp `json:"op"`
+}
+
+// ObjectBatchUpsertOp defines model for ObjectBatchUpsert.Op.
+type ObjectBatchUpsertOp string
 
 // ObjectList defines model for ObjectList.
 type ObjectList struct {
@@ -1443,6 +1552,14 @@ type ListConfigObjectsParams struct {
 	Offset *Offset    `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// BatchConfigObjectsParams defines parameters for BatchConfigObjects.
+type BatchConfigObjectsParams struct {
+	XESGWRequest BatchConfigObjectsParamsXESGWRequest `json:"X-ESGW-Request"`
+}
+
+// BatchConfigObjectsParamsXESGWRequest defines parameters for BatchConfigObjects.
+type BatchConfigObjectsParamsXESGWRequest string
+
 // DeleteConfigObjectParams defines parameters for DeleteConfigObject.
 type DeleteConfigObjectParams struct {
 	ExpectedResourceVersion *ExpectedResourceVersion             `form:"expectedResourceVersion,omitempty" json:"expectedResourceVersion,omitempty"`
@@ -1606,6 +1723,9 @@ type CreateCertificateJSONRequestBody = CreateCertificateRequest
 // ReplaceConfigDraftJSONRequestBody defines body for ReplaceConfigDraft for application/json ContentType.
 type ReplaceConfigDraftJSONRequestBody = ReplaceDraftRequest
 
+// BatchConfigObjectsJSONRequestBody defines body for BatchConfigObjects for application/json ContentType.
+type BatchConfigObjectsJSONRequestBody = ObjectBatchRequest
+
 // PutConfigObjectJSONRequestBody defines body for PutConfigObject for application/json ContentType.
 type PutConfigObjectJSONRequestBody = ConfigObject
 
@@ -1687,6 +1807,68 @@ func (a ConfigObject_Metadata) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
+// AsObjectBatchUpsert returns the union data inside the ObjectBatchMutation as a ObjectBatchUpsert
+func (t ObjectBatchMutation) AsObjectBatchUpsert() (ObjectBatchUpsert, error) {
+	var body ObjectBatchUpsert
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromObjectBatchUpsert overwrites any union data inside the ObjectBatchMutation as the provided ObjectBatchUpsert
+func (t *ObjectBatchMutation) FromObjectBatchUpsert(v ObjectBatchUpsert) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeObjectBatchUpsert performs a merge with any union data inside the ObjectBatchMutation, using the provided ObjectBatchUpsert
+func (t *ObjectBatchMutation) MergeObjectBatchUpsert(v ObjectBatchUpsert) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsObjectBatchDelete returns the union data inside the ObjectBatchMutation as a ObjectBatchDelete
+func (t ObjectBatchMutation) AsObjectBatchDelete() (ObjectBatchDelete, error) {
+	var body ObjectBatchDelete
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromObjectBatchDelete overwrites any union data inside the ObjectBatchMutation as the provided ObjectBatchDelete
+func (t *ObjectBatchMutation) FromObjectBatchDelete(v ObjectBatchDelete) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeObjectBatchDelete performs a merge with any union data inside the ObjectBatchMutation, using the provided ObjectBatchDelete
+func (t *ObjectBatchMutation) MergeObjectBatchDelete(v ObjectBatchDelete) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ObjectBatchMutation) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ObjectBatchMutation) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
@@ -1737,6 +1919,9 @@ type ServerInterface interface {
 
 	// (GET /config/objects)
 	ListConfigObjects(w http.ResponseWriter, r *http.Request, params ListConfigObjectsParams)
+
+	// (POST /config/objects/batch)
+	BatchConfigObjects(w http.ResponseWriter, r *http.Request, params BatchConfigObjectsParams)
 
 	// (DELETE /config/objects/{kind}/{name})
 	DeleteConfigObject(w http.ResponseWriter, r *http.Request, kind KindPath, name NamePath, params DeleteConfigObjectParams)
@@ -2427,6 +2612,56 @@ func (siw *ServerInterfaceWrapper) ListConfigObjects(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListConfigObjects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BatchConfigObjects operation middleware
+func (siw *ServerInterfaceWrapper) BatchConfigObjects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BatchConfigObjectsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-ESGW-Request" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-ESGW-Request")]; found {
+		var XESGWRequest BatchConfigObjectsParamsXESGWRequest
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-ESGW-Request", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-ESGW-Request", valueList[0], &XESGWRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-ESGW-Request", Err: err})
+			return
+		}
+
+		params.XESGWRequest = XESGWRequest
+
+	} else {
+		err := fmt.Errorf("Header parameter X-ESGW-Request is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-ESGW-Request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BatchConfigObjects(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3790,6 +4025,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/config/draft", wrapper.ReplaceConfigDraft)
 	m.HandleFunc("GET "+options.BaseURL+"/config/draft/diff", wrapper.GetDraftDiff)
 	m.HandleFunc("GET "+options.BaseURL+"/config/objects", wrapper.ListConfigObjects)
+	m.HandleFunc("POST "+options.BaseURL+"/config/objects/batch", wrapper.BatchConfigObjects)
 	m.HandleFunc("DELETE "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.DeleteConfigObject)
 	m.HandleFunc("GET "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.GetConfigObject)
 	m.HandleFunc("PUT "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.PutConfigObject)

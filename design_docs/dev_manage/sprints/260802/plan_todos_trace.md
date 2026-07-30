@@ -7,8 +7,8 @@
 | Task | 内容 | 状态 | 依赖 |
 |---|---|---|---|
 | T1 | Graph foundation、配置投影、自动布局与规模 fixture | 已完成 | — |
-| T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 进行中 | T1 mutation contract |
-| T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 待开始 | T1、T2 |
+| T2 | 通用原子对象 batch API、OpenAPI 与冲突测试 | 已完成 | T1 mutation contract |
+| T3 | 配置 Graph workspace、检查器、命令与保存/发布闭环 | 进行中 | T1、T2 |
 | T4 | Envoy typed runtime topology parser 与 `/status/topology` | 待开始 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 待开始 | T1、T4 |
 | T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 待开始 | T3、T5 |
@@ -39,6 +39,11 @@
   可隔离替换的 LR layout engine 以及 small/design-max fixtures。
   `npm run typecheck` 与 T1 6 项单测通过；设计上界投影为 320 nodes/400
   traffic edges，未知字段与 no-op diff 均保持不变。
+- 2026-07-31：T2 完成。新增 typed `/config/objects/batch`，以强制
+  resourceVersion、1~500 mutation、内存 source-set mutation 和单次
+  `ReplaceDraft` 实现原子提交；覆盖多文档/跨文件 upsert/delete、字段保留、
+  rollback、stale 409、duplicate/limit/native。全量 Go 测试与 Web 21/21
+  单测通过，OpenAPI registry/Go/TypeScript 产物同步。
 
 ## 验收矩阵
 

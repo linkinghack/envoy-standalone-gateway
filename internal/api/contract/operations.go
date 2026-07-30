@@ -23,6 +23,7 @@ var Operations = []Operation{
 	{ID: "getConfigDraft", Method: "GET", Path: "/api/v1/config/draft"},
 	{ID: "replaceConfigDraft", Method: "PUT", Path: "/api/v1/config/draft"},
 	{ID: "listConfigObjects", Method: "GET", Path: "/api/v1/config/objects"},
+	{ID: "batchConfigObjects", Method: "POST", Path: "/api/v1/config/objects/batch"},
 	{ID: "getConfigObject", Method: "GET", Path: "/api/v1/config/objects/{kind}/{name}"},
 	{ID: "putConfigObject", Method: "PUT", Path: "/api/v1/config/objects/{kind}/{name}"},
 	{ID: "deleteConfigObject", Method: "DELETE", Path: "/api/v1/config/objects/{kind}/{name}"},
