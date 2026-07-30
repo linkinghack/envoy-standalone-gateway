@@ -26,23 +26,23 @@ Please change the parent <Route path="${R}"> to <Route path="${R==="/"?"*":`${R}
     margin-right: `).concat(y,"px ").concat(r,`;
     `),s==="padding"&&"padding-right: ".concat(y,"px ").concat(r,";")].filter(Boolean).join(""),`
   }
-  
+
   .`).concat(Lr,` {
     right: `).concat(y,"px ").concat(r,`;
   }
-  
+
   .`).concat(Hr,` {
     margin-right: `).concat(y,"px ").concat(r,`;
   }
-  
+
   .`).concat(Lr," .").concat(Lr,` {
     right: 0 `).concat(r,`;
   }
-  
+
   .`).concat(Hr," .").concat(Hr,` {
     margin-right: 0 `).concat(r,`;
   }
-  
+
   body[`).concat(Gl,`] {
     `).concat(SE,": ").concat(y,`px;
   }
