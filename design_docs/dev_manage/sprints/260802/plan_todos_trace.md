@@ -12,7 +12,7 @@
 | T4 | Envoy typed runtime topology parser 与 `/status/topology` | 已完成 | — |
 | T5 | `/topology` 运行图与 route/cluster/listener 指标叠加 | 已完成 | T1、T4 |
 | T6 | 无障碍、响应式、性能、stale/conflict/error hardening | 已完成 | T3、T5 |
-| T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 待开始 | T2~T6 |
+| T7 | 真实 Envoy e2e、嵌入产物、用户文档与 Sprint 收口 | 已完成 | T2~T6 |
 
 ## 开工基线
 
@@ -81,16 +81,24 @@
   workspace 6.69kB、Dagre 14.24kB、共享 React Flow chunk 58.80kB；
   主 chunk 141.21kB。Web 36/36 单测、窄屏/reduced-motion 和 design-max
   Playwright 定向验证、typecheck 与生产构建通过。
+- 2026-07-31：T7 完成。static managed 真实浏览器闭环验证 Graph 原子保存、
+  Policy→Route attachment、validate/preview/publish、持续 HTTP 200、真实
+  topology/Endpoint health、非零 QPS/2xx/connection 插槽与 409 本地保留；
+  xDS 经认证 topology API 验证相同生效路径，L4 TCP/TLS SNI/UDP 全通过。
+  同时兼容 Envoy structured health status、去重 static listener evidence，
+  更新用户/验证文档并重新生成嵌入 UI。Go/Web/OpenAPI/lint/docs/packaging/
+  portability 与相关真实 e2e 均通过；Kubernetes schema 的本机复核仅受已知
+  GHCR registry denied 环境限制，Helm 与 policycheck 已通过。
 
 ## 验收矩阵
 
 | 验收项 | 状态 | 证据 |
 |---|---|---|
-| A1 协议不变 | 待验证 | 最终 diff + protocol/schema regression |
-| A2 配置 Graph 闭环 | 待验证 | Web + real Envoy e2e |
-| A3 无损与并发 | 待验证 | batch/round-trip/conflict tests |
-| A4 真实拓扑 | 待验证 | typed config dump fixtures + runtime e2e |
-| A5 动静/L4 矩阵 | 待验证 | xDS/static HTTP/L4 fixtures |
-| A6 指标插槽 | 待验证 | real traffic stats e2e |
-| A7 可用性 | 待验证 | component/a11y/Playwright |
-| A8 规模与质量 | 待验证 | benchmark + full CI |
+| A1 协议不变 | 已通过 | `make protocol-check`；schema/examples clean diff；无 Graph 协议字段 |
+| A2 配置 Graph 闭环 | 已通过 | static managed Graph save→validate→preview→publish→HTTP 200 |
+| A3 无损与并发 | 已通过 | batch/round-trip 单测；真实外部更新 409 保留并可下载 |
+| A4 真实拓扑 | 已通过 | typed config dump/structured health 单测；static/xDS runtime API |
+| A5 动静/L4 矩阵 | 已通过 | xDS/static HTTP/HTTPS；TCP/TLS SNI/UDP 真实 Envoy |
+| A6 指标插槽 | 已通过 | 真实流量后非零 QPS/2xx，连接/5xx 与 Endpoint health 可见 |
+| A7 可用性 | 已通过 | 37 Web 单测；8 desktop/narrow/reduced-motion/keyboard Playwright |
+| A8 规模与质量 | 已通过 | design-max/Endpoint benchmark；Go/Web/lint/docs/packaging/portability gates |

@@ -86,3 +86,41 @@ Kubernetes discovery 只缓存查询和静态快照需要的 Service/EndpointSli
 - 时长使用 Go duration，如 `500ms`、`15s`、`2m`。
 
 完整协议定义见 [`design_docs/system_design/260716-1-gateway-config-protocol-v0.md`](../design_docs/system_design/260716-1-gateway-config-protocol-v0.md)。
+
+## 使用 Graph 编辑配置
+
+控制台的 **Configuration → Graph** 与 Objects、YAML source 是同一份草稿的
+三种视图。Graph 不引入新的配置协议或配置真源：Listener、Route、Upstream、
+Policy 等节点和关系最终仍写回 `dataDir/config.d/*.yaml` 的既有字段。节点
+位置只是浏览器内的展示状态；拖动和自动布局不会产生配置变更，也不会写入
+YAML、SQLite 或发布版本。
+
+主图按流量方向表达关系：
+
+- Listener → Route 表示 `Route.spec.listeners` 引用；
+- HTTP Route 的 rule → Upstream 表示 `backends`，多后端边会显示配置权重；
+- TCP/TLS/UDP Route → Upstream 表示 `forward.upstream`；
+- Policy → Gateway/Listener/Route/rule、Certificate → Listener 是控制关系；
+- redirect 与 direct response 以流量终止节点显示。
+
+Route 流量边会直接显示 hostname/SNI、规则顺序、HTTP method 与 URL path；
+header、query、regex 等复杂条件可聚焦边后在检查器中读取。Policy、Route、
+Upstream、Certificate 等共享对象始终只有一个可编辑实体，多处使用以多条
+引用边表达。运行中由 Envoy 展开的 RouteConfiguration、Secret 等实例只出现
+在只读运行拓扑中，不会复制成新的配置对象。
+
+推荐变更顺序：
+
+1. 创建或选择节点，通过拖线或检查器的 **Connect to…** 建立关系。
+2. 在检查器中编辑标量字段；删除边前核对将修改的 JSON path。
+3. 使用 undo/redo 检查变更，然后 **Save graph** 原子保存全部 mutation。
+4. 依次执行 **Validate draft**、**Review & publish**、构建 preview 并发布。
+5. 到 **Effective topology** 确认 Envoy 已观察到新路径和健康 Endpoint。
+
+保存使用草稿 `resourceVersion` 做乐观并发保护。若其他会话已修改草稿，服务
+返回 409；当前画布不会被覆盖，可先下载本地变更摘要，再显式重新加载并重做
+或合并。未保存的 Graph 命令不会跨浏览器刷新持久化。
+
+键盘操作与拖拽等价：Tab 聚焦节点/边和检查器，方向键移动节点，Shift +
+方向键加速，Delete 打开影响确认，Escape 清除选择；关系可完全通过检查器
+连接或断开。窄于 1024px 时页面降级为语义列表与检查器，以避免依赖精细拖线。

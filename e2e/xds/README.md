@@ -14,6 +14,7 @@ bootstrap 连上 esgw 的 ADS，跑通 S1 场景真实流量。与 `e2e/`（stat
 | A4 | 同一配置目录：`compile --mode xds` 产物 `version` == golden `testdata/s1/want-xds.json` `version` == ADS `version_info` | A4（M0 第 3 项闭环） |
 | A5 | esgw 日志可见五类型 ACK（Debug 级，esgw 以 `-log-level debug` 启动） | A5（日志部分） |
 | A3 | 四断言同 static e2e：www→www-backend、blog→blog-backend、http→301 https、SNI 集合外握手失败 | A3 |
+| S15 | 经认证的 management API 返回真实 Listener → Route → Cluster → Endpoint 边及 Endpoint health | Graph 运行拓扑 A4/A5 |
 
 ## 运行
 
@@ -23,7 +24,8 @@ make e2e-xds        # 或 e2e/xds/run.sh
 
 依赖 docker 与 go（交叉编译容器内 esgw 二进制）；默认 `go test ./...`
 不触发（工程基线 §3）。端口可用 `E2E_HTTP_PORT`（18080）/
-`E2E_HTTPS_PORT`（18443）/`E2E_ADMIN_PORT`（19901）覆盖。
+`E2E_HTTPS_PORT`（18443）/`E2E_ADMIN_PORT`（19901）/
+`E2E_API_PORT`（18082）覆盖。
 
 ## 关键决策
 

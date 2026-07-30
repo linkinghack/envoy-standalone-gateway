@@ -94,4 +94,7 @@ Graph 编辑视图。
 
 ## 当前状态
 
-需求与技术设计已完成。开发任务 T1~T7 已拆分，等待 T1 开工。
+已于 2026-07-31 完成。T1~T7 与 A1~A8 均通过；配置协议保持
+`esgw/v1alpha1` 不变，Graph、Objects、YAML 共享同一配置真源，运行拓扑以
+真实 Envoy admin 证据为准。详细验证记录见
+[`plan_todos_trace.md`](plan_todos_trace.md)。
