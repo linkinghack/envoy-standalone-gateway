@@ -1,10 +1,10 @@
 import dagre from "@dagrejs/dagre";
 import type {GraphLayoutEngine, GraphLayoutInput, GraphLayoutResult} from "./types";
 
-const defaultSize = {width: 204, height: 96};
-const margin = 24;
-const rankSeparation = 96;
-const nodeSeparation = 32;
+const defaultSize = {width: 228, height: 112};
+const margin = 48;
+const rankSeparation = 512;
+const nodeSeparation = 256;
 
 export class DagreLayoutEngine implements GraphLayoutEngine {
   layout(input: GraphLayoutInput): GraphLayoutResult {

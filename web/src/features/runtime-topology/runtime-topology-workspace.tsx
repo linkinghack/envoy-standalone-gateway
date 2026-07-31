@@ -148,12 +148,12 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
       {filtersActive ? <Button variant="ghost" size="sm" onClick={resetFilters}>Reset</Button> : null}
       <Button variant="ghost" size="sm" onClick={() => setManualPositions({})} disabled={!Object.keys(manualPositions).length} title="Discard local node positions"><WandSparkles size={14} /> Auto layout</Button>
       <div className="ml-auto flex border border-ink bg-paper p-1" role="group" aria-label="Metric time window">
-        {windows.map((value) => <button key={value} type="button" className={cn("min-h-8 px-2.5 font-mono text-[.64rem] uppercase tracking-wide text-muted", window === value && "bg-ink text-paper")} aria-pressed={window === value} onClick={() => onWindowChange(value)}>{value}</button>)}
+        {windows.map((value) => <button key={value} type="button" className={cn("min-h-9 px-3 font-mono text-xs uppercase tracking-wide text-muted", window === value && "bg-ink text-paper")} aria-pressed={window === value} onClick={() => onWindowChange(value)}>{value}</button>)}
       </div>
     </div>
 
-    {topology.warnings.length ? <details className="border-b border-warning/30 bg-amber-50 px-4 py-3 text-xs text-amber-950"><summary className="cursor-pointer font-semibold">{topology.warnings.length} topology fragment{topology.warnings.length === 1 ? "" : "s"} could not be fully decoded</summary><ul className="mt-2 grid gap-1 pl-4 leading-5">{topology.warnings.map((warning, index) => <li key={`${warning.resourcePath}-${index}`}>{warning.resourcePath ? <code>{warning.resourcePath}: </code> : null}{warning.message}</li>)}</ul></details> : null}
-    {metricsError ? <div className="flex items-center gap-2 border-b border-warning/30 bg-amber-50 px-4 py-3 text-xs text-amber-950" role="status"><AlertTriangle size={15} /><span>Topology is current, but metric overlay is unavailable: {metricsError}</span></div> : null}
+    {topology.warnings.length ? <details className="border-b border-warning/30 bg-amber-50 px-4 py-3 text-sm text-amber-950"><summary className="cursor-pointer font-semibold">{topology.warnings.length} topology fragment{topology.warnings.length === 1 ? "" : "s"} could not be fully decoded</summary><ul className="mt-2 grid gap-1 pl-4 leading-6">{topology.warnings.map((warning, index) => <li key={`${warning.resourcePath}-${index}`}>{warning.resourcePath ? <code>{warning.resourcePath}: </code> : null}{warning.message}</li>)}</ul></details> : null}
+    {metricsError ? <div className="flex items-center gap-2 border-b border-warning/30 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status"><AlertTriangle size={15} /><span>Topology is current, but metric overlay is unavailable: {metricsError}</span></div> : null}
 
     <div className="relative min-h-[720px]">
       <div className="min-w-0 border-b border-line lg:border-b-0">
@@ -177,7 +177,8 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
             elementsSelectable
             onlyRenderVisibleElements
             fitView
-            minZoom={0.18}
+            fitViewOptions={{padding: "1%", maxZoom: 1.35}}
+            minZoom={0.16}
             maxZoom={1.8}
             proOptions={{hideAttribution: true}}
             aria-label="Effective traffic graph observed from Envoy"
@@ -203,7 +204,7 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
       {selectedNode || selectedEdge ? <div className="relative lg:absolute lg:inset-y-4 lg:right-4 lg:z-20 lg:w-[320px] lg:overflow-auto lg:rounded-lg lg:border lg:border-line lg:shadow-xl">
         <Button className="absolute right-2 top-2 z-20 bg-white" variant="ghost" size="icon" aria-label="Close topology inspector" onClick={clearSelection}><X size={16} /></Button>
         <TopologyInspector node={selectedNode} edge={selectedEdge} metricProvider={metricProvider} metricsPending={metricsPending} />
-      </div> : <p className="pointer-events-none absolute bottom-3 right-3 hidden rounded-md bg-white/90 px-2 py-1 text-[.68rem] text-muted lg:block">Drag nodes to arrange this view · select an item for evidence</p>}
+      </div> : <p className="pointer-events-none absolute bottom-3 right-3 hidden rounded-md bg-white/90 px-2.5 py-1.5 text-xs text-muted lg:block">Drag nodes to arrange this view · select an item for evidence</p>}
     </div>
   </section>;
 }
@@ -211,19 +212,19 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
 function RuntimeNode({data, selected}: NodeProps<CanvasNode>) {
   const {topology, metrics} = data;
   const endpointCount = topology.endpoints?.length ?? 0;
-  return <article className={cn("rounded-md bg-white shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]", selected ? "ring-2 ring-signal" : "border border-line")} style={{width: topology.kind === "endpoint" ? 176 : 204}} aria-roledescription="traffic topology node">
+  return <article className={cn("rounded-md bg-white shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]", selected ? "ring-2 ring-signal" : "border border-line")} style={{width: topology.kind === "endpoint" ? 200 : 228}} aria-roledescription="traffic topology node">
     <Handle type="target" position={Position.Left} className="!h-2.5 !w-2.5 !border-2 !border-white" style={{background: nodeColor(topology)}} />
-    <header className="flex items-center gap-2 border-b border-line px-2.5 py-1.5">
+    <header className="flex items-center gap-2 border-b border-line px-3 py-2">
       <span className="h-2 w-2 rounded-full" style={{background: nodeColor(topology)}} />
-      <span className="text-[.62rem] font-semibold uppercase tracking-[.06em] text-muted">{topology.kind.replace("_", " ")}</span>
-      {topology.protocol ? <span className="ml-auto font-mono text-[.58rem] text-muted">{topology.protocol}</span> : null}
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted">{topology.kind.replace("_", " ")}</span>
+      {topology.protocol ? <span className="ml-auto font-mono text-xs text-muted">{topology.protocol}</span> : null}
       {topology.health ? <HealthDot health={topology.health} /> : null}
     </header>
-    <div className="px-2.5 py-2">
-      <h3 className="truncate font-mono text-[.8rem] font-medium" title={topology.name}>{topology.name}</h3>
-      <p className="mt-0.5 truncate text-[.68rem] leading-4 text-muted">{topology.summary ?? (topology.owner ? ownerText(topology) : "Observed Envoy resource")}</p>
+    <div className="px-3 py-2.5">
+      <h3 className="truncate font-mono text-sm font-medium" title={topology.name}>{topology.name}</h3>
+      <p className="mt-0.5 truncate text-xs text-muted">{topology.summary ?? (topology.owner ? ownerText(topology) : "Observed Envoy resource")}</p>
       {topology.kind !== "endpoint" ? <MetricRow metrics={metrics} /> : null}
-      {topology.kind === "cluster" && endpointCount ? <button type="button" className="nodrag nopan mt-2 inline-flex min-h-8 items-center gap-2 rounded-md border border-line px-2 text-[.68rem] font-medium hover:bg-canvas" aria-expanded={data.expanded} onClick={(event) => { event.stopPropagation(); data.onToggleEndpoints(topology.id); }}><Boxes size={12} /> {data.expanded ? "Hide" : "Show"} {endpointCount} endpoint{endpointCount === 1 ? "" : "s"}</button> : null}
+      {topology.kind === "cluster" && endpointCount ? <button type="button" className="nodrag nopan mt-2 inline-flex min-h-9 items-center gap-2 rounded-md border border-line px-2.5 text-xs font-medium hover:bg-canvas" aria-expanded={data.expanded} onClick={(event) => { event.stopPropagation(); data.onToggleEndpoints(topology.id); }}><Boxes size={13} /> {data.expanded ? "Hide" : "Show"} {endpointCount} endpoint{endpointCount === 1 ? "" : "s"}</button> : null}
     </div>
     <Handle type="source" position={Position.Right} className="!h-2.5 !w-2.5 !border-2 !border-white" style={{background: nodeColor(topology)}} />
   </article>;
@@ -238,14 +239,14 @@ function RuntimeEdge(props: EdgeProps<CanvasEdge>) {
   const legibilityScale = zoom < 1 ? Math.min(1 / Math.max(zoom, .8), 1.25) : 1;
   return <><BaseEdge path={path} markerEnd={props.markerEnd} style={props.style} /><EdgeLabelRenderer>{edge && label ? <button
     type="button"
-    className="nodrag nopan max-w-[128px] rounded-md border border-line bg-white/95 px-1.5 py-0.5 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
+    className="nodrag nopan max-w-[160px] rounded-md border border-line bg-white/95 px-2 py-1 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
     style={{position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px) scale(${legibilityScale})`, transformOrigin: "center", pointerEvents: "all"}}
     aria-label={edge.match?.ariaLabel ?? label}
     title={edge.match?.ariaLabel ?? label}
     onClick={() => props.data?.onSelect(edge.id)}
     onFocus={() => { setFocused(true); props.data?.onSelect(edge.id); }}
     onBlur={() => setFocused(false)}
-  ><span className="block truncate font-mono text-[.6rem] font-medium text-ink">{label}</span></button> : null}</EdgeLabelRenderer></>;
+  ><span className="block truncate font-mono text-xs font-medium text-ink">{label}</span></button> : null}</EdgeLabelRenderer></>;
 }
 
 function TopologyInspector({node, edge, metricProvider, metricsPending}: {node?: TopologyNode; edge?: TopologyEdge; metricProvider: TopologyMetricProvider; metricsPending: boolean}) {
@@ -257,7 +258,7 @@ function TopologyInspector({node, edge, metricProvider, metricsPending}: {node?:
     <div className="grid gap-6 p-5">
       <section><p className="text-sm font-semibold">Admin evidence</p><dl className="mt-3 grid gap-3 text-xs"><Evidence label="Node ID" value={node.id} /><Evidence label="Resource path" value={node.resourcePath ?? "Not reported"} /><Evidence label="Summary" value={node.summary ?? "—"} /></dl></section>
       <section className="border-t border-line pt-5"><p className="text-sm font-semibold">Canonical owner</p>{node.owner ? <><p className="mt-2 font-mono text-xs">{node.owner.kind}/{node.owner.name}</p><Link className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-md bg-ink px-3 text-xs font-semibold text-white" to={`/configuration?kind=${encodeURIComponent(node.owner.kind)}&name=${encodeURIComponent(node.owner.name)}`}>Open configuration <ExternalLink size={13} /></Link></> : <p className="mt-2 text-xs leading-5 text-muted">No gateway protocol object owns this native Envoy resource. It remains visible as runtime evidence.</p>}</section>
-      <section className="border-t border-line pt-5"><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Live metric overlay</p>{metricsPending ? <span className="text-xs text-muted">refreshing…</span> : null}</div><MetricDetails metrics={snapshot} /><p className="mt-3 text-[.68rem] leading-5 text-muted">{snapshot.sampledAt ? `Latest semantic sample ${formatTime(snapshot.sampledAt)}` : "No matching semantic series has been observed yet."}{snapshot.reset ? " A counter reset gap is present." : ""}</p></section>
+      <section className="border-t border-line pt-5"><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Live metric overlay</p>{metricsPending ? <span className="text-xs text-muted">refreshing…</span> : null}</div><MetricDetails metrics={snapshot} /><p className="mt-3 text-xs leading-5 text-muted">{snapshot.sampledAt ? `Latest semantic sample ${formatTime(snapshot.sampledAt)}` : "No matching semantic series has been observed yet."}{snapshot.reset ? " A counter reset gap is present." : ""}</p></section>
       {node.endpoints?.length ? <section className="border-t border-line pt-5"><p className="text-sm font-semibold">Endpoint health</p><div className="mt-3 grid gap-2">{node.endpoints.map((endpoint) => <div key={`${endpoint.address}:${endpoint.port}`} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs"><HealthDot health={endpoint.health} /><span className="font-mono">{endpoint.address}:{endpoint.port}</span><span className="ml-auto text-muted">{endpoint.health}</span></div>)}</div></section> : null}
     </div>
   </aside>;
@@ -268,8 +269,8 @@ function EdgeInspector({edge}: {edge: TopologyEdge}) {
 }
 
 function MetricRow({metrics}: {metrics: MetricSnapshot}) {
-  if (metrics.requestsPerSecond == null && metrics.activeConnections == null && metrics.responses2xx == null && metrics.responses5xx == null) return <p className="mt-2 font-mono text-[.58rem] text-muted">metrics —</p>;
-  return <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[.58rem] text-muted"><span>{formatMetric(metrics.requestsPerSecond)}/s</span><span>{formatMetric(metrics.activeConnections)} conn</span><span className="text-healthy">{formatMetric(metrics.responses2xx)} 2xx</span><span className="text-red-700">{formatMetric(metrics.responses5xx)} 5xx</span></div>;
+  if (metrics.requestsPerSecond == null && metrics.activeConnections == null && metrics.responses2xx == null && metrics.responses5xx == null) return <p className="mt-2 font-mono text-xs text-muted">metrics —</p>;
+  return <div className="mt-2 flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-xs text-muted"><span>{formatMetric(metrics.requestsPerSecond)}/s</span><span>{formatMetric(metrics.activeConnections)} conn</span><span className="text-healthy">{formatMetric(metrics.responses2xx)} 2xx</span><span className="text-red-700">{formatMetric(metrics.responses5xx)} 5xx</span></div>;
 }
 
 function MetricDetails({metrics}: {metrics: MetricSnapshot}) {
@@ -281,11 +282,11 @@ function MetricCell({label, value}: {label: string; value: string}) {
 }
 
 function Evidence({label, value}: {label: string; value: string}) {
-  return <div><dt className="text-[.68rem] font-semibold uppercase tracking-wide text-muted">{label}</dt><dd className="mt-1 break-all font-mono text-xs leading-5">{value}</dd></div>;
+  return <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</dt><dd className="mt-1 break-all font-mono text-xs leading-5">{value}</dd></div>;
 }
 
 function FilterSelect({label, value, values, onChange}: {label: string; value: string; values: readonly string[]; onChange: (value: string) => void}) {
-  return <label className="grid gap-1 text-[.68rem] font-semibold text-muted"><span>{label}</span><select className="min-h-9 rounded-md border border-line bg-white px-2 text-xs text-ink" value={value} onChange={(event) => onChange(event.target.value)}>{values.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>;
+  return <label className="grid gap-1 text-sm font-semibold text-muted"><span>{label}</span><select className="min-h-10 rounded-md border border-line bg-white px-3 text-sm text-ink" value={value} onChange={(event) => onChange(event.target.value)}>{values.map((item) => <option key={item} value={item}>{item}</option>)}</select></label>;
 }
 
 function TopologyEmpty({filtersActive, reset}: {filtersActive: boolean; reset: () => void}) {

@@ -69,7 +69,7 @@ export default function TopologyPage() {
 }
 
 function SnapshotCell({label, value, detail, tone = "neutral"}: {label: string; value: string; detail: string; tone?: "neutral" | "healthy" | "warning"}) {
-  return <div className="bg-paper p-3"><div className="flex items-center gap-2"><CircleDot size={12} className={tone === "healthy" ? "text-healthy" : tone === "warning" ? "text-warning" : "text-muted"} /><p className="text-[.64rem] font-semibold text-muted">{label}</p></div><p className="mt-2 truncate font-mono text-xs font-medium" title={value}>{value}</p><p className="mt-0.5 truncate text-[.68rem] text-muted" title={detail}>{detail}</p></div>;
+  return <div className="bg-paper p-3"><div className="flex items-center gap-2"><CircleDot size={12} className={tone === "healthy" ? "text-healthy" : tone === "warning" ? "text-warning" : "text-muted"} /><p className="text-xs font-semibold text-muted">{label}</p></div><p className="mt-2 truncate font-mono text-sm font-medium" title={value}>{value}</p><p className="mt-0.5 truncate text-xs text-muted" title={detail}>{detail}</p></div>;
 }
 
 function TopologySkeleton() {

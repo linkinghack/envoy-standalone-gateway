@@ -89,7 +89,10 @@ test("effective topology exposes labeled route flow, metrics, evidence and endpo
   await expect(page.getByRole("heading", {name: "Effective traffic topology"})).toBeVisible();
   await expect(page.getByLabel("Effective traffic graph observed from Envoy")).toBeVisible();
   await expect(page.getByRole("button", {name: "Auto layout"})).toBeDisabled();
+  expect(await page.getByLabel("Protocol").evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
   const listenerNode = page.locator(".react-flow__node").filter({hasText: "lis/public"});
+  expect(await listenerNode.locator("h3").evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+  await expectGraphToFillCanvas(page, "Effective traffic graph observed from Envoy", 100);
   const listenerBox = await listenerNode.boundingBox();
   if (!listenerBox) throw new Error("runtime topology listener did not render");
   await page.mouse.move(listenerBox.x + listenerBox.width / 2, listenerBox.y + listenerBox.height / 2);
@@ -134,11 +137,15 @@ test("configuration graph opens in traffic lanes and follows pointer movement wh
   await page.goto("/configuration");
   await page.getByRole("tab", {name: "Graph"}).click();
   await expect(page.getByLabel("Editable gateway traffic graph")).toBeVisible();
+  expect(await page.getByRole("button", {name: "Undo"}).evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
+  expect(await page.getByLabel("Object type").evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
 
   const listener = page.locator(".react-flow__node").filter({hasText: "detached-listener"});
   const route = page.locator(".react-flow__node").filter({hasText: "detached-route"});
   const upstream = page.locator(".react-flow__node").filter({hasText: "detached-upstream"});
+  expect(await listener.locator("h3").evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
   await listener.scrollIntoViewIfNeeded();
+  await expectGraphToFillCanvas(page, "Editable gateway traffic graph", 120);
   const [listenerBox, routeBox, upstreamBox] = await Promise.all([listener.boundingBox(), route.boundingBox(), upstream.boundingBox()]);
   if (!listenerBox || !routeBox || !upstreamBox) throw new Error("traffic lane nodes did not render");
   expect(listenerBox.x).toBeLessThan(routeBox.x);
@@ -156,7 +163,29 @@ test("configuration graph opens in traffic lanes and follows pointer movement wh
   if (process.env.ESGW_GRAPH_LAYOUT_SCREENSHOT) {
     await page.screenshot({path: process.env.ESGW_GRAPH_LAYOUT_SCREENSHOT, fullPage: true});
   }
+
+  await page.getByRole("tab", {name: "YAML source"}).click();
+  const editorLines = page.locator(".monaco-editor .view-lines");
+  await expect(editorLines).toBeVisible();
+  expect(await editorLines.evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize))).toBeGreaterThanOrEqual(15);
 });
+
+async function expectGraphToFillCanvas(page: Page, graphLabel: string, minimumGap: number) {
+  const graph = page.getByLabel(graphLabel);
+  const graphBox = await graph.boundingBox();
+  const nodeBoxes = await graph.locator(".react-flow__node").evaluateAll((elements) => elements
+    .map((element) => {
+      const box = element.getBoundingClientRect();
+      return {left: box.left, right: box.right};
+    })
+    .sort((left, right) => left.left - right.left));
+  if (!graphBox || nodeBoxes.length < 2) throw new Error(`${graphLabel} did not render enough nodes to verify its default fit`);
+  expect(nodeBoxes[0].left - graphBox.x).toBeLessThanOrEqual(50);
+  expect(graphBox.x + graphBox.width - nodeBoxes.at(-1)!.right).toBeLessThanOrEqual(50);
+  for (let index = 1; index < nodeBoxes.length; index += 1) {
+    expect(nodeBoxes[index].left - nodeBoxes[index - 1].right).toBeGreaterThanOrEqual(minimumGap);
+  }
+}
 
 test("design-maximum configuration graph stays interactive and bounded", async ({page}) => {
   await page.addInitScript(() => {

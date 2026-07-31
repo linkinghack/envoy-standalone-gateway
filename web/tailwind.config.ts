@@ -21,6 +21,11 @@ export default {
         display: ["IBM Plex Sans Variable", "sans-serif"],
         mono: ["IBM Plex Mono", "monospace"]
       },
+      fontSize: {
+        xs: ["0.8125rem", {lineHeight: "1.25rem"}],
+        sm: ["0.9375rem", {lineHeight: "1.5rem"}],
+        base: ["1rem", {lineHeight: "1.625rem"}]
+      },
       boxShadow: {
         panel: "0 1px 3px rgba(15, 23, 42, .06), 0 8px 24px rgba(15, 23, 42, .04)",
         lift: "0 18px 48px rgba(15, 23, 42, .18)"

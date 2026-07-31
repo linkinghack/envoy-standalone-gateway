@@ -234,10 +234,10 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
     <div className="relative min-h-[800px]">
       <div className="min-w-0 border-b border-line lg:border-b-0">
         <div className="flex flex-wrap items-end gap-2 border-b border-line bg-canvas/55 p-3">
-          <label className="grid gap-1 text-xs font-semibold text-muted"><span>Object type</span><select className="min-h-9 rounded-md border border-line bg-white px-2 text-sm text-ink" value={newKind} onChange={(event) => setNewKind(event.target.value as ConfigKind)}>{editorKinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
+          <label className="grid gap-1 text-sm font-semibold text-muted"><span>Object type</span><select className="min-h-10 rounded-md border border-line bg-white px-3 text-sm text-ink" value={newKind} onChange={(event) => setNewKind(event.target.value as ConfigKind)}>{editorKinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
           <Field label="Object name"><Input className="!min-h-9" value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") create(); }} placeholder="orders-api" /></Field>
           <Button variant="secondary" size="sm" onClick={create} disabled={!newName.trim()}><Plus size={14} /> Add to draft</Button>
-          <p className="ml-auto max-w-sm text-xs leading-5 text-muted">Drag traffic handles to connect. Moving a node changes only this canvas layout.</p>
+          <p className="ml-auto max-w-sm text-sm leading-6 text-muted">Drag traffic handles to connect. Moving a node changes only this canvas layout.</p>
         </div>
 
         <div className="hidden h-[720px] bg-canvas lg:block">
@@ -261,7 +261,8 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
             elementsSelectable
             onlyRenderVisibleElements
             fitView
-            minZoom={0.2}
+            fitViewOptions={{padding: "1%", maxZoom: 1.35}}
+            minZoom={0.16}
             maxZoom={1.8}
             proOptions={{hideAttribution: true}}
             aria-label="Editable gateway traffic graph"
@@ -343,21 +344,21 @@ const ConfigCanvasNode = memo(function ConfigCanvasNode({data, selected}: NodePr
   const trafficSource = config.role === "listener" || (config.role === "route" && !rules.length);
   const policyTarget = ["gateway", "listener", "route"].includes(config.role);
   const dependencySource = config.role === "policy" || config.role === "certificate";
-  return <article className={`w-[224px] rounded-md bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
+  return <article className={`w-[248px] rounded-md bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
     {trafficTarget ? <Handle type="target" position={Position.Left} id="traffic-in" className="!h-3 !w-3 !border-2 !border-white !bg-signal" /> : null}
     {policyTarget ? <Handle type="target" position={Position.Top} id="policy" className="!h-2.5 !w-2.5 !border-2 !border-white !bg-violet-600" /> : null}
-    <header className="flex items-center gap-2 border-b border-line px-2.5 py-1.5">
+    <header className="flex items-center gap-2 border-b border-line px-3 py-2">
       <span className="h-2 w-2 rounded-full" style={{background: nodeColor(config.role)}} />
-      <span className="text-[.64rem] font-semibold uppercase tracking-[.06em] text-muted">{config.role}</span>
-      {config.inlinePolicyCount ? <span className="ml-auto rounded-full bg-violet-50 px-2 py-0.5 text-[.64rem] font-medium text-violet-800">{config.inlinePolicyCount} inline</span> : null}
+      <span className="text-xs font-semibold uppercase tracking-wide text-muted">{config.role}</span>
+      {config.inlinePolicyCount ? <span className="ml-auto rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800">{config.inlinePolicyCount} inline</span> : null}
     </header>
-    <div className="px-2.5 py-2">
-      <h3 className="truncate font-mono text-[.8rem] font-medium text-ink">{config.label}</h3>
-      <p className="mt-0.5 truncate text-[.68rem] leading-4 text-muted">{config.summary}</p>
+    <div className="px-3 py-2.5">
+      <h3 className="truncate font-mono text-sm font-medium text-ink">{config.label}</h3>
+      <p className="mt-0.5 truncate text-xs text-muted">{config.summary}</p>
     </div>
     {rules.length ? <div className="border-t border-line">
-      {rules.map((rule) => <div key={rule.id} className="relative border-b border-line/70 px-2.5 py-1.5 last:border-b-0">
-        <p className="truncate text-[.7rem] font-medium">{rule.name}</p><p className="mt-0.5 truncate font-mono text-[.6rem] text-muted">{rule.summary}</p>
+      {rules.map((rule) => <div key={rule.id} className="relative border-b border-line/70 px-3 py-2 last:border-b-0">
+        <p className="truncate text-sm font-medium">{rule.name}</p><p className="mt-0.5 truncate font-mono text-xs text-muted">{rule.summary}</p>
         <Handle type="source" position={Position.Right} id={rule.id} className="!h-3 !w-3 !border-2 !border-white !bg-signal" />
         <Handle type="target" position={Position.Left} id={`${rule.id}:policy`} className="!h-2.5 !w-2.5 !border-2 !border-white !bg-violet-600" />
       </div>)}
@@ -372,13 +373,13 @@ const ConditionEdge = memo(function ConditionEdge(props: EdgeProps<CanvasEdge>) 
   const config = props.data?.config;
   return <><BaseEdge path={path} markerEnd={props.markerEnd} style={props.style} /><EdgeLabelRenderer>{config ? <button
     type="button"
-    className="nodrag nopan max-w-[160px] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-white/95 px-1.5 py-0.5 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
+    className="nodrag nopan max-w-[192px] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-white/95 px-2 py-1 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
     style={{position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: "all"}}
     aria-label={config.label.ariaLabel}
     title={config.label.ariaLabel}
     onClick={() => props.data?.onSelect(config.id)}
     onFocus={() => props.data?.onSelect(config.id)}
-  ><span className="block truncate font-mono text-[.62rem] font-medium text-ink">{config.label.primary}</span>{config.label.secondary ? <span className="block truncate text-[.58rem] text-muted">{config.label.secondary}</span> : null}</button> : null}</EdgeLabelRenderer></>;
+  ><span className="block truncate font-mono text-xs font-medium text-ink">{config.label.primary}</span>{config.label.secondary ? <span className="block truncate text-xs text-muted">{config.label.secondary}</span> : null}</button> : null}</EdgeLabelRenderer></>;
 });
 
 const nodeTypes = {config: ConfigCanvasNode};
@@ -456,7 +457,7 @@ function ObjectInspector({model, object, node, deleteRequested, schema, schemas,
           run((current) => renameObject(current, object.kind, oldName, rename));
           selectNode(`config:${object.kind}:${rename}`);
         }}>Rename</Button></div>
-        <div className="mt-3 grid gap-1">{references.slice(0, 6).map((reference) => <p key={reference.id} className="truncate font-mono text-[.65rem] text-muted" title={reference.attachment.path}>{reference.kind} · {reference.attachment.path}</p>)}{references.length > 6 ? <p className="text-xs text-muted">+{references.length - 6} more relationships</p> : null}</div>
+        <div className="mt-3 grid gap-1">{references.slice(0, 6).map((reference) => <p key={reference.id} className="truncate font-mono text-xs text-muted" title={reference.attachment.path}>{reference.kind} · {reference.attachment.path}</p>)}{references.length > 6 ? <p className="text-xs text-muted">+{references.length - 6} more relationships</p> : null}</div>
       </section>
 
       <RelationshipEditor model={model} object={object} run={run} />
@@ -502,7 +503,7 @@ function RelationshipEditor({model, object, run}: {model: EditorGraphModel; obje
 function EdgeInspector({model, edge, run}: {model: EditorGraphModel; edge: ConfigEdge; run: (operation: (current: EditorGraphModel) => EditorGraphModel) => void}) {
   const source = model.nodes.find((node) => node.id === edge.source);
   const target = model.nodes.find((node) => node.id === edge.target);
-  return <aside className="bg-white p-5"><p className="eyebrow text-muted">Relationship / {edge.kind}</p><h2 className="mt-2 text-lg font-semibold">{source?.label ?? edge.source} <ChevronRight className="inline" size={16} /> {target?.label ?? edge.target}</h2><div className="mt-5 rounded-md bg-canvas p-4"><p className="font-mono text-xs font-medium">{edge.label.primary}</p>{edge.label.secondary ? <p className="mt-1 text-xs text-muted">{edge.label.secondary}</p> : null}<ul className="mt-3 grid gap-1 text-xs leading-5 text-muted">{edge.label.details.map((detail) => <li key={detail}>• {detail}</li>)}</ul></div><div className="mt-5"><p className="text-xs font-semibold text-muted">Mutation path</p><code className="mt-2 block break-all rounded-md bg-ink p-3 text-[.68rem] leading-5 text-white">{edge.attachment.owner.kind}/{edge.attachment.owner.name}<br />{edge.attachment.path}</code></div><Button className="mt-5" variant="danger" size="sm" onClick={() => run((current) => disconnectEdge(current, edge))}><Trash2 size={14} /> Disconnect relationship</Button></aside>;
+  return <aside className="bg-white p-5"><p className="eyebrow text-muted">Relationship / {edge.kind}</p><h2 className="mt-2 text-lg font-semibold">{source?.label ?? edge.source} <ChevronRight className="inline" size={16} /> {target?.label ?? edge.target}</h2><div className="mt-5 rounded-md bg-canvas p-4"><p className="font-mono text-xs font-medium">{edge.label.primary}</p>{edge.label.secondary ? <p className="mt-1 text-xs text-muted">{edge.label.secondary}</p> : null}<ul className="mt-3 grid gap-1 text-xs leading-5 text-muted">{edge.label.details.map((detail) => <li key={detail}>• {detail}</li>)}</ul></div><div className="mt-5"><p className="text-xs font-semibold text-muted">Mutation path</p><code className="mt-2 block break-all rounded-md bg-ink p-3 text-xs leading-5 text-white">{edge.attachment.owner.kind}/{edge.attachment.owner.name}<br />{edge.attachment.path}</code></div><Button className="mt-5" variant="danger" size="sm" onClick={() => run((current) => disconnectEdge(current, edge))}><Trash2 size={14} /> Disconnect relationship</Button></aside>;
 }
 
 function relationshipTargets(model: EditorGraphModel, object: ConfigObject): {value: string; label: string}[] {

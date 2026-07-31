@@ -41,15 +41,15 @@ export function AppShell({children}: {children: ReactNode}) {
       <div className="flex h-full flex-col">
         <div className="hidden border-b border-white/10 p-6 lg:block"><Brand /></div>
         <nav aria-label="Primary" className="flex-1 overflow-auto px-3 py-5">
-          <p className="mb-2 px-3 text-[.68rem] font-semibold uppercase tracking-[.12em] text-white/35">Gateway operations</p>
+          <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-white/55">Gateway operations</p>
           {navigation.map(({to, label, icon: Icon}) => <NavLink key={to} to={to} end={to === "/"} onClick={() => setOpen(false)} className={({isActive}) => cn("group grid grid-cols-[22px_1fr_auto] items-center gap-3 rounded-md px-3 py-3 text-sm text-white/60 transition hover:bg-white/[.07] hover:text-white", isActive && "bg-signal/[.18] text-white")}>
             {({isActive}) => <><Icon size={16} /><span className="font-medium">{label}</span><span className={cn("h-1.5 w-1.5 rounded-full bg-white/20 transition group-hover:bg-signal", isActive && "bg-signal")} /></>}
           </NavLink>)}
-          <p className="mb-2 mt-7 px-3 text-[.68rem] font-semibold uppercase tracking-[.12em] text-white/35">Platform</p>
+          <p className="mb-2 mt-7 px-3 text-xs font-semibold uppercase tracking-wide text-white/55">Platform</p>
           {utilityNavigation.map(({to, label, icon: Icon}) => <NavLink key={to} to={to} onClick={() => setOpen(false)} className={({isActive}) => cn("group flex items-center gap-3 rounded-md px-3 py-3 text-sm text-white/60 transition hover:bg-white/[.07] hover:text-white", isActive && "bg-white/[.1] text-white")}><Icon size={16} /> <span className="font-medium">{label}</span></NavLink>)}
         </nav>
         <div className="border-t border-white/15 p-5">
-          <div className="mb-4 rounded-md border border-white/10 bg-white/[.04] p-3"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-healthy" /><span className="text-xs font-semibold text-white">Data plane connected</span></div><p className="mt-1 pl-4 text-[.68rem] text-white/45">Management plane online</p></div>
+          <div className="mb-4 rounded-md border border-white/10 bg-white/[.04] p-3"><div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-healthy" /><span className="text-xs font-semibold text-white">Data plane connected</span></div><p className="mt-1 pl-4 text-xs text-white/60">Management plane online</p></div>
           <Button className="w-full justify-start text-white/60 hover:text-white" variant="ghost" onClick={() => logout.mutate()} disabled={logout.isPending}><LogOut size={16} /> Sign out</Button>
         </div>
       </div>
@@ -59,5 +59,5 @@ export function AppShell({children}: {children: ReactNode}) {
 }
 
 function Brand({compact = false}: {compact?: boolean}) {
-  return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">C</span><div><div className="text-base font-semibold leading-tight">Capstan Gateway</div>{compact ? null : <div className="mt-1 text-[.65rem] font-medium uppercase tracking-[.12em] text-white/40">Standalone control plane</div>}</div></div>;
+  return <div className="flex items-center gap-3"><span className="grid h-9 w-9 place-items-center rounded-md bg-signal font-semibold text-white">C</span><div><div className="text-base font-semibold leading-tight">Capstan Gateway</div>{compact ? null : <div className="mt-1 text-xs font-medium uppercase tracking-wide text-white/55">Standalone control plane</div>}</div></div>;
 }

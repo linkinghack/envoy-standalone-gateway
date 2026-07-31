@@ -100,5 +100,7 @@ describe("config graph projection", () => {
     expect(upstream).toBeDefined();
     expect(listener!.position.x).toBeLessThan(route!.position.x);
     expect(route!.position.x).toBeLessThan(upstream!.position.x);
+    expect(route!.position.x - listener!.position.x).toBeGreaterThanOrEqual(750);
+    expect(upstream!.position.x - route!.position.x).toBeGreaterThanOrEqual(750);
   });
 });

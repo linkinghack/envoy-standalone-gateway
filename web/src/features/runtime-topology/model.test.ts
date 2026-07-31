@@ -21,6 +21,11 @@ describe("runtime topology projection", () => {
     const collapsed = projectRuntimeTopology(topology, filters());
     expect(collapsed.nodes.map((node) => node.id)).not.toContain("endpoint:api:1");
     expect(collapsed.edges.every((edge) => collapsed.nodes.some((node) => node.id === edge.source) && collapsed.nodes.some((node) => node.id === edge.target))).toBe(true);
+    const listener = collapsed.nodes.find((node) => node.id === "listener:web");
+    const route = collapsed.nodes.find((node) => node.id === "route:main");
+    const cluster = collapsed.nodes.find((node) => node.id === "cluster:api");
+    expect(route!.position.x - listener!.position.x).toBeGreaterThanOrEqual(730);
+    expect(cluster!.position.x - route!.position.x).toBeGreaterThanOrEqual(700);
 
     const expanded = projectRuntimeTopology(topology, filters({expandedClusters: new Set(["cluster:api"])}));
     expect(expanded.nodes.map((node) => node.id)).toContain("endpoint:api:1");

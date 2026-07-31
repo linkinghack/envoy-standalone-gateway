@@ -87,8 +87,8 @@ export function projectRuntimeTopology(topology: Pick<TrafficTopology, "nodes" |
       id: node.id,
       position: {x: 0, y: 0},
       size: node.kind === "endpoint"
-        ? {width: 176, height: 80}
-        : {width: 204, height: node.kind === "cluster" && node.endpoints?.length ? 140 : 100},
+        ? {width: 200, height: 96}
+        : {width: 228, height: node.kind === "cluster" && node.endpoints?.length ? 160 : 120},
     })),
     edges: edges.map((edge) => ({id: edge.id, source: edge.source, target: edge.target, participatesInLayout: true})),
   });
