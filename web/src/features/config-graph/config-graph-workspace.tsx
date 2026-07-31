@@ -9,6 +9,7 @@ import {
   Position,
   ReactFlow,
   getBezierPath,
+  useNodesState,
   type Connection,
   type Edge,
   type EdgeProps,
@@ -101,6 +102,11 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
   const selectedEdge = model.edges.find((edge) => edge.id === selectedEdgeID);
   const selectEdge = useCallback((id: string) => { setSelectedEdgeID(id); setSelectedNodeID(""); }, []);
   const visible = useMemo(() => graphElements(model, search, showDependencies, selectEdge), [model, search, showDependencies, selectEdge]);
+  const [canvasNodes, setCanvasNodes, onCanvasNodesChange] = useNodesState<CanvasNode>(visible.nodes);
+
+  useEffect(() => {
+    setCanvasNodes(visible.nodes);
+  }, [setCanvasNodes, visible.nodes]);
 
   useEffect(() => {
     const dirty = mutations.length > 0;
@@ -236,7 +242,7 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
 
         <div className="hidden h-[650px] bg-canvas lg:block">
           {model.nodes.length ? <ReactFlow<CanvasNode, CanvasEdge>
-            nodes={visible.nodes}
+            nodes={canvasNodes}
             edges={visible.edges}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
@@ -245,6 +251,7 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
             onNodeClick={(_, node) => selectNode(node.id)}
             onEdgeClick={(_, edge) => { setSelectedEdgeID(edge.id); setSelectedNodeID(""); }}
             onPaneClick={clearSelection}
+            onNodesChange={onCanvasNodesChange}
             onNodeDragStop={(_, node) => commit(setNodePosition(model, node.id, node.position), `move:${node.id}`)}
             autoPanOnNodeFocus
             deleteKeyCode={null}
@@ -335,7 +342,7 @@ const ConfigCanvasNode = memo(function ConfigCanvasNode({data, selected}: NodePr
   const trafficSource = config.role === "listener" || (config.role === "route" && !rules.length);
   const policyTarget = ["gateway", "listener", "route"].includes(config.role);
   const dependencySource = config.role === "policy" || config.role === "certificate";
-  return <article className={`min-w-[220px] max-w-[270px] rounded-lg bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
+  return <article className={`w-[252px] rounded-lg bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
     {trafficTarget ? <Handle type="target" position={Position.Left} id="traffic-in" className="!h-3 !w-3 !border-2 !border-white !bg-signal" /> : null}
     {policyTarget ? <Handle type="target" position={Position.Top} id="policy" className="!h-2.5 !w-2.5 !border-2 !border-white !bg-violet-600" /> : null}
     <header className="flex items-center gap-2 border-b border-line px-3 py-2">

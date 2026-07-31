@@ -83,4 +83,22 @@ describe("config graph projection", () => {
     expect(model.edges.filter((edge) => edge.participatesInLayout)).toHaveLength(400);
     expect(model.nodes.every((node) => Number.isFinite(node.position.x) && Number.isFinite(node.position.y))).toBe(true);
   }, 10_000);
+
+  it("keeps traffic objects in deterministic Listener, Route, Upstream lanes even without relationships", () => {
+    const input = [
+      {apiVersion: "esgw/v1alpha1", kind: "Listener" as const, metadata: {name: "detached-listener"}, spec: {port: 8080, protocol: "HTTP"}},
+      {apiVersion: "esgw/v1alpha1", kind: "Route" as const, metadata: {name: "detached-route"}, spec: {listeners: [], rules: []}},
+      {apiVersion: "esgw/v1alpha1", kind: "Upstream" as const, metadata: {name: "detached-upstream"}, spec: {endpoints: []}},
+    ];
+    const model = projectConfig(input, "rv-lanes");
+    const listener = model.nodes.find((node) => node.role === "listener");
+    const route = model.nodes.find((node) => node.role === "route");
+    const upstream = model.nodes.find((node) => node.role === "upstream");
+
+    expect(listener).toBeDefined();
+    expect(route).toBeDefined();
+    expect(upstream).toBeDefined();
+    expect(listener!.position.x).toBeLessThan(route!.position.x);
+    expect(route!.position.x).toBeLessThan(upstream!.position.x);
+  });
 });

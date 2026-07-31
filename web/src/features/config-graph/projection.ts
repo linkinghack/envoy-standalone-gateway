@@ -30,7 +30,12 @@ export function projectConfig(input: readonly ConfigObject[], resourceVersion: s
   nodes.sort((left, right) => left.id.localeCompare(right.id));
   edges.sort((left, right) => left.id.localeCompare(right.id));
   const layout = layoutEngine.layout({
-    nodes: nodes.map((node) => ({id: node.id, position: node.position})),
+    nodes: nodes.map((node) => ({
+      id: node.id,
+      position: node.position,
+      size: configNodeSize(node, node.canonical ? byKey.get(`${node.canonical.kind}:${node.canonical.name}`) : undefined),
+      lane: configNodeLane(node),
+    })),
     edges: edges.map((edge) => ({id: edge.id, source: edge.source, target: edge.target, participatesInLayout: edge.participatesInLayout})),
   });
   for (const node of nodes) node.position = layout.positions[node.id] ?? node.position;
@@ -58,13 +63,30 @@ export function diffObjects(model: EditorGraphModel): ObjectMutation[] {
 
 export function relayoutConfig(model: EditorGraphModel): EditorGraphModel {
   const result = layoutEngine.layout({
-    nodes: model.nodes.map((node) => ({id: node.id, position: node.position})),
+    nodes: model.nodes.map((node) => ({
+      id: node.id,
+      position: node.position,
+      size: configNodeSize(node, node.canonical ? model.objects[`${node.canonical.kind}:${node.canonical.name}`]?.working : undefined),
+      lane: configNodeLane(node),
+    })),
     edges: model.edges.map((edge) => ({id: edge.id, source: edge.source, target: edge.target, participatesInLayout: edge.participatesInLayout})),
   });
   return {
     ...model,
     nodes: model.nodes.map((node) => ({...node, position: result.positions[node.id] ?? node.position, positionMode: "auto"})),
   };
+}
+
+function configNodeLane(node: ConfigNode): number {
+  if (["gateway", "policy", "certificate", "expert"].includes(node.role)) return 0;
+  if (node.role === "listener") return 1;
+  if (node.role === "route") return 2;
+  return 3;
+}
+
+function configNodeSize(node: ConfigNode, object?: ConfigObject): {width: number; height: number} {
+  const ruleCount = node.role === "route" ? records(object?.spec.rules).length : 0;
+  return {width: 252, height: 112 + ruleCount * 45};
 }
 
 function projectRoute(route: ConfigObject, byKey: Map<string, ConfigObject>, nodes: ConfigNode[], edges: ConfigEdge[], warnings: string[]) {

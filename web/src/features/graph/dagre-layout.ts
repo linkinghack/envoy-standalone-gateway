@@ -2,6 +2,9 @@ import dagre from "@dagrejs/dagre";
 import type {GraphLayoutEngine, GraphLayoutInput, GraphLayoutResult} from "./types";
 
 const defaultSize = {width: 228, height: 104};
+const margin = 32;
+const rankSeparation = 104;
+const nodeSeparation = 48;
 
 export class DagreLayoutEngine implements GraphLayoutEngine {
   layout(input: GraphLayoutInput): GraphLayoutResult {
@@ -9,10 +12,10 @@ export class DagreLayoutEngine implements GraphLayoutEngine {
     graph.setDefaultEdgeLabel(() => ({}));
     graph.setGraph({
       rankdir: "LR",
-      ranksep: 104,
-      nodesep: 48,
-      marginx: 32,
-      marginy: 32,
+      ranksep: rankSeparation,
+      nodesep: nodeSeparation,
+      marginx: margin,
+      marginy: margin,
       acyclicer: "greedy",
       ranker: "network-simplex",
     });
@@ -36,11 +39,40 @@ export class DagreLayoutEngine implements GraphLayoutEngine {
         ? {x: laidOut.x - size.width / 2, y: laidOut.y - size.height / 2}
         : node.position;
     }
+    const laneDimensions = applySemanticLanes(input, positions);
     const dimensions = graph.graph();
     return {
       positions,
-      width: dimensions.width ?? 0,
-      height: dimensions.height ?? 0,
+      width: Math.max(dimensions.width ?? 0, laneDimensions.width),
+      height: Math.max(dimensions.height ?? 0, laneDimensions.height),
     };
   }
+}
+
+function applySemanticLanes(input: GraphLayoutInput, positions: Record<string, {x: number; y: number}>): {width: number; height: number} {
+  const lanes = new Map<number, GraphLayoutInput["nodes"]>();
+  for (const node of input.nodes) {
+    if (node.lane === undefined) continue;
+    const lane = lanes.get(node.lane) ?? [];
+    lane.push(node);
+    lanes.set(node.lane, lane);
+  }
+  if (!lanes.size) return {width: 0, height: 0};
+
+  let x = margin;
+  let height = 0;
+  for (const [, nodes] of [...lanes].sort(([left], [right]) => left - right)) {
+    const ordered = [...nodes].sort((left, right) =>
+      (positions[left.id]?.y ?? 0) - (positions[right.id]?.y ?? 0) || left.id.localeCompare(right.id));
+    const laneWidth = Math.max(...ordered.map((node) => (node.size ?? defaultSize).width));
+    let y = margin;
+    for (const node of ordered) {
+      const size = node.size ?? defaultSize;
+      positions[node.id] = {x, y};
+      y += size.height + nodeSeparation;
+    }
+    height = Math.max(height, y - nodeSeparation + margin);
+    x += laneWidth + rankSeparation;
+  }
+  return {width: x - rankSeparation + margin, height};
 }

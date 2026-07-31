@@ -6,6 +6,7 @@ export type GraphLayoutNode = {
   id: string;
   position: GraphPosition;
   size?: GraphNodeSize;
+  lane?: number;
 };
 
 export type GraphLayoutEdge = {

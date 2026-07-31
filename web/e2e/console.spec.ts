@@ -101,6 +101,44 @@ test("effective topology exposes labeled route flow, metrics, evidence and endpo
   }
 });
 
+test("configuration graph opens in traffic lanes and follows pointer movement while dragging", async ({page}) => {
+  await mockAuthenticatedGateway(page);
+  const objects = [
+    {apiVersion: "esgw/v1alpha1", kind: "Listener", metadata: {name: "detached-listener"}, spec: {port: 8080, protocol: "HTTP"}},
+    {apiVersion: "esgw/v1alpha1", kind: "Route", metadata: {name: "detached-route"}, spec: {listeners: [], rules: []}},
+    {apiVersion: "esgw/v1alpha1", kind: "Upstream", metadata: {name: "detached-upstream"}, spec: {endpoints: []}},
+  ];
+  await page.route("**/api/v1/config/draft", async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({sourceType: "protocol", resourceVersion: "rv-lanes", files: [{path: "config.d/all.yaml", content: ""}]})}));
+  await page.route(/\/api\/v1\/config\/objects(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: objects, total: objects.length, resourceVersion: "rv-lanes"})}));
+  await page.route("**/api/v1/config/schemas", async (route) => await route.fulfill({status: 200, contentType: "application/schema+json", body: JSON.stringify({oneOf: []})}));
+
+  await page.goto("/configuration");
+  await page.getByRole("tab", {name: "Graph"}).click();
+  await expect(page.getByLabel("Editable gateway traffic graph")).toBeVisible();
+
+  const listener = page.locator(".react-flow__node").filter({hasText: "detached-listener"});
+  const route = page.locator(".react-flow__node").filter({hasText: "detached-route"});
+  const upstream = page.locator(".react-flow__node").filter({hasText: "detached-upstream"});
+  await listener.scrollIntoViewIfNeeded();
+  const [listenerBox, routeBox, upstreamBox] = await Promise.all([listener.boundingBox(), route.boundingBox(), upstream.boundingBox()]);
+  if (!listenerBox || !routeBox || !upstreamBox) throw new Error("traffic lane nodes did not render");
+  expect(listenerBox.x).toBeLessThan(routeBox.x);
+  expect(routeBox.x).toBeLessThan(upstreamBox.x);
+
+  await page.mouse.move(listenerBox.x + listenerBox.width / 2, listenerBox.y + listenerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(listenerBox.x + listenerBox.width / 2 + 80, listenerBox.y + listenerBox.height / 2 + 40, {steps: 4});
+  await page.waitForTimeout(50);
+  const movingBox = await listener.boundingBox();
+  expect(movingBox?.x).toBeGreaterThan(listenerBox.x + 40);
+  expect(movingBox?.y).toBeGreaterThan(listenerBox.y + 20);
+  await page.mouse.up();
+
+  if (process.env.ESGW_GRAPH_LAYOUT_SCREENSHOT) {
+    await page.screenshot({path: process.env.ESGW_GRAPH_LAYOUT_SCREENSHOT, fullPage: true});
+  }
+});
+
 test("design-maximum configuration graph stays interactive and bounded", async ({page}) => {
   await page.addInitScript(() => {
     const measurements: number[] = [];
@@ -122,8 +160,8 @@ test("design-maximum configuration graph stays interactive and bounded", async (
   await expect(page.locator(".react-flow__node").first()).toBeVisible();
   const firstInteractiveMs = performance.now() - started;
   await page.getByRole("button", {name: "Fit all gateway objects"}).click();
-  await page.getByRole("button", {name: "Zoom out of gateway graph"}).click();
   await page.getByRole("button", {name: "Zoom into gateway graph"}).click();
+  await page.getByRole("button", {name: "Zoom out of gateway graph"}).click();
   await page.waitForTimeout(100);
   const browser = await page.evaluate(() => {
     const memory = performance as Performance & {memory?: {usedJSHeapSize: number}};
