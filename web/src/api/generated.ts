@@ -132,6 +132,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/config/objects/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batchConfigObjects"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config/objects/{kind}/{name}": {
         parameters: {
             query?: never;
@@ -517,6 +533,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/status/topology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getStatusTopology"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/stats/overview": {
         parameters: {
             query?: never;
@@ -795,6 +827,32 @@ export interface components {
             total: number;
             resourceVersion: string;
         };
+        ObjectBatchUpsert: {
+            /** @enum {string} */
+            op: "upsert";
+            object: components["schemas"]["ConfigObject"];
+        };
+        ObjectBatchDelete: {
+            /** @enum {string} */
+            op: "delete";
+            kind: components["schemas"]["ConfigKind"];
+            name: string;
+        };
+        ObjectBatchMutation: components["schemas"]["ObjectBatchUpsert"] | components["schemas"]["ObjectBatchDelete"];
+        ObjectBatchRequest: {
+            expectedResourceVersion: string;
+            mutations: components["schemas"]["ObjectBatchMutation"][];
+        };
+        AppliedObjectMutation: {
+            /** @enum {string} */
+            op: "upsert" | "delete";
+            kind: components["schemas"]["ConfigKind"];
+            name: string;
+        };
+        ObjectBatchResult: {
+            draftResourceVersion: string;
+            applied: components["schemas"]["AppliedObjectMutation"][];
+        };
         ValidationResult: {
             ok: boolean;
             /** @enum {string} */
@@ -905,6 +963,106 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             updatedAt: string;
+        };
+        TopologyObjectRef: {
+            /** @enum {string} */
+            kind: "Gateway" | "Listener" | "Route" | "Upstream" | "Policy" | "EnvoyResources";
+            name: string;
+        };
+        TopologyMetricRef: {
+            /** @enum {string} */
+            dimension: "listener" | "route" | "cluster";
+            name: string;
+        };
+        TopologyEndpoint: {
+            address: string;
+            /** Format: uint32 */
+            port: number;
+            health: string;
+            /** Format: uint32 */
+            weight?: number;
+            fail_flags?: string[];
+        };
+        TopologyNode: {
+            id: string;
+            /** @enum {string} */
+            kind: "listener" | "virtual_host" | "route" | "cluster" | "endpoint" | "terminal";
+            name: string;
+            resourcePath?: string;
+            owner?: components["schemas"]["TopologyObjectRef"];
+            summary?: string;
+            /** @enum {string} */
+            protocol?: "HTTP" | "HTTPS" | "TCP" | "TLS" | "UDP";
+            health?: string;
+            metricRefs?: components["schemas"]["TopologyMetricRef"][];
+            endpoints?: components["schemas"]["TopologyEndpoint"][];
+        };
+        TopologyRouteMatch: {
+            hostnames?: string[];
+            sni?: string[];
+            methods?: string[];
+            /** @enum {string} */
+            pathType?: "exact" | "prefix" | "regex" | "pathSeparatedPrefix";
+            path?: string;
+            headers?: string[];
+            queryParams?: string[];
+            priority: number;
+            summary: string;
+            ariaLabel: string;
+        };
+        TopologyEdge: {
+            id: string;
+            source: string;
+            target: string;
+            /** @enum {string} */
+            kind: "host" | "route" | "traffic" | "backend" | "endpoint" | "redirect" | "direct_response" | "dynamic_cluster";
+            match?: components["schemas"]["TopologyRouteMatch"];
+            /** Format: uint32 */
+            weight?: number;
+        };
+        TopologyWarning: {
+            resourcePath?: string;
+            message: string;
+        };
+        TrafficTopologyResponse: {
+            nodeId: string;
+            ready: boolean;
+            readyStatus?: string;
+            envoy: {
+                version: string;
+                state: string;
+                /**
+                 * Format: int64
+                 * @description Nanoseconds
+                 */
+                uptime: number;
+                hot_restart_epoch: number;
+            };
+            version: {
+                expected: string;
+                observed: string;
+                /** @enum {string} */
+                status: "IDLE" | "CONFIRMED" | "TIMEOUT";
+                /** Format: date-time */
+                at: string;
+                /**
+                 * Format: int64
+                 * @description Nanoseconds
+                 */
+                elapsed: number;
+                details?: {
+                    type: string;
+                    version: string;
+                }[];
+            };
+            nodes: components["schemas"]["TopologyNode"][];
+            edges: components["schemas"]["TopologyEdge"][];
+            warnings: components["schemas"]["TopologyWarning"][];
+            stale: boolean;
+            /** Format: date-time */
+            collectedAt: string;
+            /** Format: date-time */
+            lastSuccessAt: string;
         };
         MetricPoint: {
             /** Format: date-time */
@@ -1428,6 +1586,36 @@ export interface operations {
                     "application/json": components["schemas"]["ObjectList"];
                 };
             };
+        };
+    };
+    batchConfigObjects: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-ESGW-Request": components["parameters"]["CsrfHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ObjectBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Atomically applied object mutations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObjectBatchResult"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
     getConfigObject: {
@@ -2006,6 +2194,26 @@ export interface operations {
             200: components["responses"]["StatePayload"];
         };
     };
+    getStatusTopology: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Observed traffic topology from one Envoy Admin snapshot */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficTopologyResponse"];
+                };
+            };
+        };
+    };
     getStatsOverview: {
         parameters: {
             query?: {
@@ -2031,7 +2239,7 @@ export interface operations {
     listStatsSeries: {
         parameters: {
             query?: {
-                dimension?: "route" | "cluster";
+                dimension?: "route" | "cluster" | "listener";
                 name?: string;
                 metric?: string;
                 window?: "5m" | "15m" | "1h" | "6h";

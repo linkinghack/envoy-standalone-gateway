@@ -3,8 +3,8 @@
 发行构建要求 Go、Node.js、Docker Buildx、`go-licenses`、`syft`、GNU tar/gzip 和 `sha256sum`。输出目录必须不存在，脚本不会删除或覆盖旧发行物；正式构建默认拒绝 dirty worktree：
 
 ```sh
-VERSION=1.0.0 DIST_DIR="$PWD/dist/1.0.0" make release
-DIST_DIR="$PWD/dist/1.0.0" make release-verify
+VERSION=1.0.1 DIST_DIR="$PWD/dist/1.0.1" make release
+DIST_DIR="$PWD/dist/1.0.1" make release-verify
 ```
 
 只有本地开发证据允许显式设置 `ALLOW_DIRTY=1`；此时 `release-manifest.json` 会记录 `dirty: true`，不得将该目录用作正式候选。构建先写同文件系统临时目录，全部验证通过后才原子发布到 `DIST_DIR`，失败不留下半套产物。

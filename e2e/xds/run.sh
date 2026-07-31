@@ -34,13 +34,15 @@ ROOT="$(cd ../.. && pwd)"
 HTTP_PORT="${E2E_HTTP_PORT:-18080}"
 HTTPS_PORT="${E2E_HTTPS_PORT:-18443}"
 ADMIN_PORT="${E2E_ADMIN_PORT:-19901}"
+API_PORT="${E2E_API_PORT:-18082}"
+ADMIN_PASSWORD="xds-topology-e2e-password"
 
 if [[ -z "${ENVOY_IMAGE:-}" ]]; then
 	latest=$(sed -n 's/.*EnvoyMatrixVersions = \[\]string{\(.*\)}/\1/p' "$ROOT/internal/version/envoy.go" \
 		| tr -d ' "' | tr ',' '\n' | tail -1)
 	ENVOY_IMAGE="envoyproxy/envoy:v${latest}"
 fi
-export ENVOY_IMAGE E2E_HTTP_PORT="$HTTP_PORT" E2E_HTTPS_PORT="$HTTPS_PORT" E2E_ADMIN_PORT="$ADMIN_PORT"
+export ENVOY_IMAGE E2E_HTTP_PORT="$HTTP_PORT" E2E_HTTPS_PORT="$HTTPS_PORT" E2E_ADMIN_PORT="$ADMIN_PORT" E2E_API_PORT="$API_PORT"
 
 COMPOSE=(docker compose -f docker-compose.yaml)
 
@@ -179,6 +181,49 @@ for i in $(seq 1 30); do
 	sleep 1
 done
 if [[ -z "$a2" ]]; then echo "FAIL A2: $msg"; fails=1; fi
+
+echo "=== assert effective topology through the authenticated management API"
+cookie="$(mktemp)"
+login=""
+for i in $(seq 1 30); do
+	if curl -fsS --noproxy '*' -c "$cookie" \
+		-H 'Content-Type: application/json' -H 'X-ESGW-Request: 1' \
+		-d "{\"username\":\"admin\",\"password\":\"${ADMIN_PASSWORD}\"}" \
+		"http://127.0.0.1:${API_PORT}/api/v1/auth/login" >/dev/null 2>&1; then
+		login=1
+		break
+	fi
+	sleep 1
+done
+topology=""
+if [[ -n "$login" ]]; then
+	for i in $(seq 1 30); do
+		if topology=$(curl -fsS --noproxy '*' -b "$cookie" "http://127.0.0.1:${API_PORT}/api/v1/status/topology" 2>/dev/null) \
+			&& TOPOLOGY="$topology" python3 - <<'PY'
+import json
+import os
+
+topology = json.loads(os.environ["TOPOLOGY"])
+nodes = topology["nodes"]
+edges = topology["edges"]
+ids = {node["id"] for node in nodes}
+kinds = {node["kind"] for node in nodes}
+assert {"listener", "virtual_host", "route", "cluster", "endpoint"} <= kinds
+assert all(edge["source"] in ids and edge["target"] in ids for edge in edges)
+assert any(edge["kind"] == "backend" for edge in edges)
+assert any(edge["kind"] == "endpoint" for edge in edges)
+assert any(node["kind"] == "endpoint" and node.get("health") for node in nodes)
+assert any(edge.get("match", {}).get("hostnames") for edge in edges)
+PY
+		then
+			break
+		fi
+		topology=""
+		sleep 1
+	done
+fi
+rm -f "$cookie"
+if [[ -n "$topology" ]]; then echo "OK topology (xDS Listener→Route→Cluster→Endpoint with health)"; else echo "FAIL topology API"; fails=1; fi
 
 echo "=== assert A4: ADS version == compile --mode xds version == golden version"
 ads_version=$(curl -fsS --noproxy '*' "http://127.0.0.1:${ADMIN_PORT}/config_dump" 2>/dev/null \

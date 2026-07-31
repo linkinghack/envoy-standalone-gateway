@@ -10,5 +10,5 @@ export function Badge({tone = "neutral", className, children, ...props}: HTMLAtt
     neutral: "border-line bg-ink/[.035] text-muted",
     danger: "border-red-600/35 bg-red-600/10 text-red-700",
   };
-  return <span className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-[.68rem] font-medium uppercase tracking-wider", tones[tone], className)} {...props}>{children}</span>;
+  return <span className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-1 font-mono text-xs font-medium uppercase tracking-wide", tones[tone], className)} {...props}>{children}</span>;
 }

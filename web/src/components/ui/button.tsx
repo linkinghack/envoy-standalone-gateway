@@ -13,7 +13,7 @@ const buttonVariants = cva(
         danger: "border-red-600 bg-red-600 text-white hover:border-red-700 hover:bg-red-700",
       },
       size: {
-        sm: "min-h-8 px-3 text-xs",
+        sm: "min-h-9 px-3 text-sm",
         md: "min-h-10 px-4",
         lg: "min-h-12 px-6 text-base",
         icon: "h-10 w-10 p-0",

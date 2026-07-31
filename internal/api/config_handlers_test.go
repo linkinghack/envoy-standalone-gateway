@@ -122,6 +122,55 @@ func TestConfigDraftObjectsValidateAndCompileHTTP(t *testing.T) {
 	}
 }
 
+func TestConfigObjectBatchHTTPIsAtomicAndVersioned(t *testing.T) {
+	t.Parallel()
+	server, _, _, _ := newConfigTestServer(t)
+	cookie := bootstrapCookie(t, server)
+	response := apiRequest(t, server, http.MethodPut, "/api/v1/config/draft", map[string]any{
+		"sourceType": "protocol", "files": []map[string]string{{"path": "config.d/gateway.yaml", "content": validDraft}},
+	}, cookie)
+	if response.Code != http.StatusOK {
+		t.Fatalf("replace draft = %d %s", response.Code, response.Body.String())
+	}
+	var draftMutation map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &draftMutation); err != nil {
+		t.Fatal(err)
+	}
+	hash := draftMutation["draftResourceVersion"].(string)
+	response = apiRequest(t, server, http.MethodPost, "/api/v1/config/objects/batch", map[string]any{
+		"expectedResourceVersion": hash,
+		"mutations": []map[string]any{
+			{"op": "upsert", "object": map[string]any{
+				"apiVersion": "esgw/v1alpha1", "kind": "Listener", "metadata": map[string]string{"name": "web"},
+				"spec": map[string]any{"port": 8081, "protocol": "HTTP"},
+			}},
+			{"op": "upsert", "object": map[string]any{
+				"apiVersion": "esgw/v1alpha1", "kind": "Policy", "metadata": map[string]string{"name": "cors"},
+				"spec": map[string]any{"cors": map[string]any{"allowOrigins": []string{"*"}}},
+			}},
+		},
+	}, cookie)
+	if response.Code != http.StatusOK {
+		t.Fatalf("batch = %d %s", response.Code, response.Body.String())
+	}
+	var result map[string]any
+	if err := json.Unmarshal(response.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result["draftResourceVersion"] == hash || len(result["applied"].([]any)) != 2 {
+		t.Fatalf("result = %+v", result)
+	}
+	response = apiRequest(t, server, http.MethodGet, "/api/v1/config/objects/Listener/web", nil, cookie)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"port":8081`) {
+		t.Fatalf("listener = %d %s", response.Code, response.Body.String())
+	}
+	response = apiRequest(t, server, http.MethodPost, "/api/v1/config/objects/batch", map[string]any{
+		"expectedResourceVersion": hash,
+		"mutations":               []map[string]any{{"op": "delete", "kind": "Policy", "name": "cors"}},
+	}, cookie)
+	assertAPIError(t, response, http.StatusConflict, "CONFLICT")
+}
+
 func TestConfigPublishVersionDiffAndRollbackHTTP(t *testing.T) {
 	t.Parallel()
 	server, durable, publisher, _ := newConfigTestServer(t)

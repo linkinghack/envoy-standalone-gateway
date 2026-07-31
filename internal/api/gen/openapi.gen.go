@@ -19,6 +19,24 @@ const (
 	SessionCookieScopes = "sessionCookie.Scopes"
 )
 
+// Defines values for AppliedObjectMutationOp.
+const (
+	AppliedObjectMutationOpDelete AppliedObjectMutationOp = "delete"
+	AppliedObjectMutationOpUpsert AppliedObjectMutationOp = "upsert"
+)
+
+// Valid indicates whether the value is a known member of the AppliedObjectMutationOp enum.
+func (e AppliedObjectMutationOp) Valid() bool {
+	switch e {
+	case AppliedObjectMutationOpDelete:
+		return true
+	case AppliedObjectMutationOpUpsert:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ConfigKind.
 const (
 	ConfigKindEnvoyResources ConfigKind = "EnvoyResources"
@@ -231,19 +249,49 @@ func (e FileDiffStatus) Valid() bool {
 
 // Defines values for KubernetesServicePortProtocol.
 const (
-	SCTP KubernetesServicePortProtocol = "SCTP"
-	TCP  KubernetesServicePortProtocol = "TCP"
-	UDP  KubernetesServicePortProtocol = "UDP"
+	KubernetesServicePortProtocolSCTP KubernetesServicePortProtocol = "SCTP"
+	KubernetesServicePortProtocolTCP  KubernetesServicePortProtocol = "TCP"
+	KubernetesServicePortProtocolUDP  KubernetesServicePortProtocol = "UDP"
 )
 
 // Valid indicates whether the value is a known member of the KubernetesServicePortProtocol enum.
 func (e KubernetesServicePortProtocol) Valid() bool {
 	switch e {
-	case SCTP:
+	case KubernetesServicePortProtocolSCTP:
 		return true
-	case TCP:
+	case KubernetesServicePortProtocolTCP:
 		return true
-	case UDP:
+	case KubernetesServicePortProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ObjectBatchDeleteOp.
+const (
+	ObjectBatchDeleteOpDelete ObjectBatchDeleteOp = "delete"
+)
+
+// Valid indicates whether the value is a known member of the ObjectBatchDeleteOp enum.
+func (e ObjectBatchDeleteOp) Valid() bool {
+	switch e {
+	case ObjectBatchDeleteOpDelete:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ObjectBatchUpsertOp.
+const (
+	Upsert ObjectBatchUpsertOp = "upsert"
+)
+
+// Valid indicates whether the value is a known member of the ObjectBatchUpsertOp enum.
+func (e ObjectBatchUpsertOp) Valid() bool {
+	switch e {
+	case Upsert:
 		return true
 	default:
 		return false
@@ -306,34 +354,34 @@ func (e PublishResultDeliveryMode) Valid() bool {
 
 // Defines values for PublishRunState.
 const (
-	CONFIRMING     PublishRunState = "CONFIRMING"
-	EFFECTIVE      PublishRunState = "EFFECTIVE"
-	PUBLISHFAILED  PublishRunState = "PUBLISH_FAILED"
-	PUBLISHING     PublishRunState = "PUBLISHING"
-	TIMEOUT        PublishRunState = "TIMEOUT"
-	VALIDATED      PublishRunState = "VALIDATED"
-	VALIDATEFAILED PublishRunState = "VALIDATE_FAILED"
-	VALIDATING     PublishRunState = "VALIDATING"
+	PublishRunStateCONFIRMING     PublishRunState = "CONFIRMING"
+	PublishRunStateEFFECTIVE      PublishRunState = "EFFECTIVE"
+	PublishRunStatePUBLISHFAILED  PublishRunState = "PUBLISH_FAILED"
+	PublishRunStatePUBLISHING     PublishRunState = "PUBLISHING"
+	PublishRunStateTIMEOUT        PublishRunState = "TIMEOUT"
+	PublishRunStateVALIDATED      PublishRunState = "VALIDATED"
+	PublishRunStateVALIDATEFAILED PublishRunState = "VALIDATE_FAILED"
+	PublishRunStateVALIDATING     PublishRunState = "VALIDATING"
 )
 
 // Valid indicates whether the value is a known member of the PublishRunState enum.
 func (e PublishRunState) Valid() bool {
 	switch e {
-	case CONFIRMING:
+	case PublishRunStateCONFIRMING:
 		return true
-	case EFFECTIVE:
+	case PublishRunStateEFFECTIVE:
 		return true
-	case PUBLISHFAILED:
+	case PublishRunStatePUBLISHFAILED:
 		return true
-	case PUBLISHING:
+	case PublishRunStatePUBLISHING:
 		return true
-	case TIMEOUT:
+	case PublishRunStateTIMEOUT:
 		return true
-	case VALIDATED:
+	case PublishRunStateVALIDATED:
 		return true
-	case VALIDATEFAILED:
+	case PublishRunStateVALIDATEFAILED:
 		return true
-	case VALIDATING:
+	case PublishRunStateVALIDATING:
 		return true
 	default:
 		return false
@@ -457,6 +505,195 @@ const (
 func (e SessionUserRoles) Valid() bool {
 	switch e {
 	case Admin:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyEdgeKind.
+const (
+	TopologyEdgeKindBackend        TopologyEdgeKind = "backend"
+	TopologyEdgeKindDirectResponse TopologyEdgeKind = "direct_response"
+	TopologyEdgeKindDynamicCluster TopologyEdgeKind = "dynamic_cluster"
+	TopologyEdgeKindEndpoint       TopologyEdgeKind = "endpoint"
+	TopologyEdgeKindHost           TopologyEdgeKind = "host"
+	TopologyEdgeKindRedirect       TopologyEdgeKind = "redirect"
+	TopologyEdgeKindRoute          TopologyEdgeKind = "route"
+	TopologyEdgeKindTraffic        TopologyEdgeKind = "traffic"
+)
+
+// Valid indicates whether the value is a known member of the TopologyEdgeKind enum.
+func (e TopologyEdgeKind) Valid() bool {
+	switch e {
+	case TopologyEdgeKindBackend:
+		return true
+	case TopologyEdgeKindDirectResponse:
+		return true
+	case TopologyEdgeKindDynamicCluster:
+		return true
+	case TopologyEdgeKindEndpoint:
+		return true
+	case TopologyEdgeKindHost:
+		return true
+	case TopologyEdgeKindRedirect:
+		return true
+	case TopologyEdgeKindRoute:
+		return true
+	case TopologyEdgeKindTraffic:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyMetricRefDimension.
+const (
+	TopologyMetricRefDimensionCluster  TopologyMetricRefDimension = "cluster"
+	TopologyMetricRefDimensionListener TopologyMetricRefDimension = "listener"
+	TopologyMetricRefDimensionRoute    TopologyMetricRefDimension = "route"
+)
+
+// Valid indicates whether the value is a known member of the TopologyMetricRefDimension enum.
+func (e TopologyMetricRefDimension) Valid() bool {
+	switch e {
+	case TopologyMetricRefDimensionCluster:
+		return true
+	case TopologyMetricRefDimensionListener:
+		return true
+	case TopologyMetricRefDimensionRoute:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyNodeKind.
+const (
+	TopologyNodeKindCluster     TopologyNodeKind = "cluster"
+	TopologyNodeKindEndpoint    TopologyNodeKind = "endpoint"
+	TopologyNodeKindListener    TopologyNodeKind = "listener"
+	TopologyNodeKindRoute       TopologyNodeKind = "route"
+	TopologyNodeKindTerminal    TopologyNodeKind = "terminal"
+	TopologyNodeKindVirtualHost TopologyNodeKind = "virtual_host"
+)
+
+// Valid indicates whether the value is a known member of the TopologyNodeKind enum.
+func (e TopologyNodeKind) Valid() bool {
+	switch e {
+	case TopologyNodeKindCluster:
+		return true
+	case TopologyNodeKindEndpoint:
+		return true
+	case TopologyNodeKindListener:
+		return true
+	case TopologyNodeKindRoute:
+		return true
+	case TopologyNodeKindTerminal:
+		return true
+	case TopologyNodeKindVirtualHost:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyNodeProtocol.
+const (
+	TopologyNodeProtocolHTTP  TopologyNodeProtocol = "HTTP"
+	TopologyNodeProtocolHTTPS TopologyNodeProtocol = "HTTPS"
+	TopologyNodeProtocolTCP   TopologyNodeProtocol = "TCP"
+	TopologyNodeProtocolTLS   TopologyNodeProtocol = "TLS"
+	TopologyNodeProtocolUDP   TopologyNodeProtocol = "UDP"
+)
+
+// Valid indicates whether the value is a known member of the TopologyNodeProtocol enum.
+func (e TopologyNodeProtocol) Valid() bool {
+	switch e {
+	case TopologyNodeProtocolHTTP:
+		return true
+	case TopologyNodeProtocolHTTPS:
+		return true
+	case TopologyNodeProtocolTCP:
+		return true
+	case TopologyNodeProtocolTLS:
+		return true
+	case TopologyNodeProtocolUDP:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyObjectRefKind.
+const (
+	TopologyObjectRefKindEnvoyResources TopologyObjectRefKind = "EnvoyResources"
+	TopologyObjectRefKindGateway        TopologyObjectRefKind = "Gateway"
+	TopologyObjectRefKindListener       TopologyObjectRefKind = "Listener"
+	TopologyObjectRefKindPolicy         TopologyObjectRefKind = "Policy"
+	TopologyObjectRefKindRoute          TopologyObjectRefKind = "Route"
+	TopologyObjectRefKindUpstream       TopologyObjectRefKind = "Upstream"
+)
+
+// Valid indicates whether the value is a known member of the TopologyObjectRefKind enum.
+func (e TopologyObjectRefKind) Valid() bool {
+	switch e {
+	case TopologyObjectRefKindEnvoyResources:
+		return true
+	case TopologyObjectRefKindGateway:
+		return true
+	case TopologyObjectRefKindListener:
+		return true
+	case TopologyObjectRefKindPolicy:
+		return true
+	case TopologyObjectRefKindRoute:
+		return true
+	case TopologyObjectRefKindUpstream:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TopologyRouteMatchPathType.
+const (
+	Exact               TopologyRouteMatchPathType = "exact"
+	PathSeparatedPrefix TopologyRouteMatchPathType = "pathSeparatedPrefix"
+	Prefix              TopologyRouteMatchPathType = "prefix"
+	Regex               TopologyRouteMatchPathType = "regex"
+)
+
+// Valid indicates whether the value is a known member of the TopologyRouteMatchPathType enum.
+func (e TopologyRouteMatchPathType) Valid() bool {
+	switch e {
+	case Exact:
+		return true
+	case PathSeparatedPrefix:
+		return true
+	case Prefix:
+		return true
+	case Regex:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TrafficTopologyResponseVersionStatus.
+const (
+	TrafficTopologyResponseVersionStatusCONFIRMED TrafficTopologyResponseVersionStatus = "CONFIRMED"
+	TrafficTopologyResponseVersionStatusIDLE      TrafficTopologyResponseVersionStatus = "IDLE"
+	TrafficTopologyResponseVersionStatusTIMEOUT   TrafficTopologyResponseVersionStatus = "TIMEOUT"
+)
+
+// Valid indicates whether the value is a known member of the TrafficTopologyResponseVersionStatus enum.
+func (e TrafficTopologyResponseVersionStatus) Valid() bool {
+	switch e {
+	case TrafficTopologyResponseVersionStatusCONFIRMED:
+		return true
+	case TrafficTopologyResponseVersionStatusIDLE:
+		return true
+	case TrafficTopologyResponseVersionStatusTIMEOUT:
 		return true
 	default:
 		return false
@@ -655,6 +892,21 @@ func (e GetDraftDiffParamsFormat) Valid() bool {
 	}
 }
 
+// Defines values for BatchConfigObjectsParamsXESGWRequest.
+const (
+	BatchConfigObjectsParamsXESGWRequestN1 BatchConfigObjectsParamsXESGWRequest = "1"
+)
+
+// Valid indicates whether the value is a known member of the BatchConfigObjectsParamsXESGWRequest enum.
+func (e BatchConfigObjectsParamsXESGWRequest) Valid() bool {
+	switch e {
+	case BatchConfigObjectsParamsXESGWRequestN1:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeleteConfigObjectParamsXESGWRequest.
 const (
 	DeleteConfigObjectParamsXESGWRequestN1 DeleteConfigObjectParamsXESGWRequest = "1"
@@ -837,13 +1089,13 @@ func (e GetConfigVersionDiffParamsMode) Valid() bool {
 
 // Defines values for RollbackConfigVersionParamsXESGWRequest.
 const (
-	N1 RollbackConfigVersionParamsXESGWRequest = "1"
+	RollbackConfigVersionParamsXESGWRequestN1 RollbackConfigVersionParamsXESGWRequest = "1"
 )
 
 // Valid indicates whether the value is a known member of the RollbackConfigVersionParamsXESGWRequest enum.
 func (e RollbackConfigVersionParamsXESGWRequest) Valid() bool {
 	switch e {
-	case N1:
+	case RollbackConfigVersionParamsXESGWRequestN1:
 		return true
 	default:
 		return false
@@ -876,14 +1128,17 @@ func (e GetStatsOverviewParamsWindow) Valid() bool {
 
 // Defines values for ListStatsSeriesParamsDimension.
 const (
-	ListStatsSeriesParamsDimensionCluster ListStatsSeriesParamsDimension = "cluster"
-	ListStatsSeriesParamsDimensionRoute   ListStatsSeriesParamsDimension = "route"
+	ListStatsSeriesParamsDimensionCluster  ListStatsSeriesParamsDimension = "cluster"
+	ListStatsSeriesParamsDimensionListener ListStatsSeriesParamsDimension = "listener"
+	ListStatsSeriesParamsDimensionRoute    ListStatsSeriesParamsDimension = "route"
 )
 
 // Valid indicates whether the value is a known member of the ListStatsSeriesParamsDimension enum.
 func (e ListStatsSeriesParamsDimension) Valid() bool {
 	switch e {
 	case ListStatsSeriesParamsDimensionCluster:
+		return true
+	case ListStatsSeriesParamsDimensionListener:
 		return true
 	case ListStatsSeriesParamsDimensionRoute:
 		return true
@@ -915,6 +1170,16 @@ func (e ListStatsSeriesParamsWindow) Valid() bool {
 		return false
 	}
 }
+
+// AppliedObjectMutation defines model for AppliedObjectMutation.
+type AppliedObjectMutation struct {
+	Kind ConfigKind              `json:"kind"`
+	Name string                  `json:"name"`
+	Op   AppliedObjectMutationOp `json:"op"`
+}
+
+// AppliedObjectMutationOp defines model for AppliedObjectMutation.Op.
+type AppliedObjectMutationOp string
 
 // BootstrapState defines model for BootstrapState.
 type BootstrapState struct {
@@ -1095,6 +1360,42 @@ type MetricPoint struct {
 	Value *float64  `json:"value"`
 }
 
+// ObjectBatchDelete defines model for ObjectBatchDelete.
+type ObjectBatchDelete struct {
+	Kind ConfigKind          `json:"kind"`
+	Name string              `json:"name"`
+	Op   ObjectBatchDeleteOp `json:"op"`
+}
+
+// ObjectBatchDeleteOp defines model for ObjectBatchDelete.Op.
+type ObjectBatchDeleteOp string
+
+// ObjectBatchMutation defines model for ObjectBatchMutation.
+type ObjectBatchMutation struct {
+	union json.RawMessage
+}
+
+// ObjectBatchRequest defines model for ObjectBatchRequest.
+type ObjectBatchRequest struct {
+	ExpectedResourceVersion string                `json:"expectedResourceVersion"`
+	Mutations               []ObjectBatchMutation `json:"mutations"`
+}
+
+// ObjectBatchResult defines model for ObjectBatchResult.
+type ObjectBatchResult struct {
+	Applied              []AppliedObjectMutation `json:"applied"`
+	DraftResourceVersion string                  `json:"draftResourceVersion"`
+}
+
+// ObjectBatchUpsert defines model for ObjectBatchUpsert.
+type ObjectBatchUpsert struct {
+	Object ConfigObject        `json:"object"`
+	Op     ObjectBatchUpsertOp `json:"op"`
+}
+
+// ObjectBatchUpsertOp defines model for ObjectBatchUpsert.Op.
+type ObjectBatchUpsertOp string
+
 // ObjectList defines model for ObjectList.
 type ObjectList struct {
 	Items           []ConfigObject `json:"items"`
@@ -1270,6 +1571,126 @@ type StatsOverview struct {
 	Window       string             `json:"window"`
 }
 
+// TopologyEdge defines model for TopologyEdge.
+type TopologyEdge struct {
+	Id     string              `json:"id"`
+	Kind   TopologyEdgeKind    `json:"kind"`
+	Match  *TopologyRouteMatch `json:"match,omitempty"`
+	Source string              `json:"source"`
+	Target string              `json:"target"`
+	Weight *uint32             `json:"weight,omitempty"`
+}
+
+// TopologyEdgeKind defines model for TopologyEdge.Kind.
+type TopologyEdgeKind string
+
+// TopologyEndpoint defines model for TopologyEndpoint.
+type TopologyEndpoint struct {
+	Address   string    `json:"address"`
+	FailFlags *[]string `json:"fail_flags,omitempty"`
+	Health    string    `json:"health"`
+	Port      uint32    `json:"port"`
+	Weight    *uint32   `json:"weight,omitempty"`
+}
+
+// TopologyMetricRef defines model for TopologyMetricRef.
+type TopologyMetricRef struct {
+	Dimension TopologyMetricRefDimension `json:"dimension"`
+	Name      string                     `json:"name"`
+}
+
+// TopologyMetricRefDimension defines model for TopologyMetricRef.Dimension.
+type TopologyMetricRefDimension string
+
+// TopologyNode defines model for TopologyNode.
+type TopologyNode struct {
+	Endpoints    *[]TopologyEndpoint   `json:"endpoints,omitempty"`
+	Health       *string               `json:"health,omitempty"`
+	Id           string                `json:"id"`
+	Kind         TopologyNodeKind      `json:"kind"`
+	MetricRefs   *[]TopologyMetricRef  `json:"metricRefs,omitempty"`
+	Name         string                `json:"name"`
+	Owner        *TopologyObjectRef    `json:"owner,omitempty"`
+	Protocol     *TopologyNodeProtocol `json:"protocol,omitempty"`
+	ResourcePath *string               `json:"resourcePath,omitempty"`
+	Summary      *string               `json:"summary,omitempty"`
+}
+
+// TopologyNodeKind defines model for TopologyNode.Kind.
+type TopologyNodeKind string
+
+// TopologyNodeProtocol defines model for TopologyNode.Protocol.
+type TopologyNodeProtocol string
+
+// TopologyObjectRef defines model for TopologyObjectRef.
+type TopologyObjectRef struct {
+	Kind TopologyObjectRefKind `json:"kind"`
+	Name string                `json:"name"`
+}
+
+// TopologyObjectRefKind defines model for TopologyObjectRef.Kind.
+type TopologyObjectRefKind string
+
+// TopologyRouteMatch defines model for TopologyRouteMatch.
+type TopologyRouteMatch struct {
+	AriaLabel   string                      `json:"ariaLabel"`
+	Headers     *[]string                   `json:"headers,omitempty"`
+	Hostnames   *[]string                   `json:"hostnames,omitempty"`
+	Methods     *[]string                   `json:"methods,omitempty"`
+	Path        *string                     `json:"path,omitempty"`
+	PathType    *TopologyRouteMatchPathType `json:"pathType,omitempty"`
+	Priority    int                         `json:"priority"`
+	QueryParams *[]string                   `json:"queryParams,omitempty"`
+	Sni         *[]string                   `json:"sni,omitempty"`
+	Summary     string                      `json:"summary"`
+}
+
+// TopologyRouteMatchPathType defines model for TopologyRouteMatch.PathType.
+type TopologyRouteMatchPathType string
+
+// TopologyWarning defines model for TopologyWarning.
+type TopologyWarning struct {
+	Message      string  `json:"message"`
+	ResourcePath *string `json:"resourcePath,omitempty"`
+}
+
+// TrafficTopologyResponse defines model for TrafficTopologyResponse.
+type TrafficTopologyResponse struct {
+	CollectedAt time.Time      `json:"collectedAt"`
+	Edges       []TopologyEdge `json:"edges"`
+	Envoy       struct {
+		HotRestartEpoch int    `json:"hot_restart_epoch"`
+		State           string `json:"state"`
+
+		// Uptime Nanoseconds
+		Uptime  int64  `json:"uptime"`
+		Version string `json:"version"`
+	} `json:"envoy"`
+	LastSuccessAt time.Time      `json:"lastSuccessAt"`
+	NodeId        string         `json:"nodeId"`
+	Nodes         []TopologyNode `json:"nodes"`
+	Ready         bool           `json:"ready"`
+	ReadyStatus   *string        `json:"readyStatus,omitempty"`
+	Stale         bool           `json:"stale"`
+	Version       struct {
+		At      time.Time `json:"at"`
+		Details *[]struct {
+			Type    string `json:"type"`
+			Version string `json:"version"`
+		} `json:"details,omitempty"`
+
+		// Elapsed Nanoseconds
+		Elapsed  int64                                `json:"elapsed"`
+		Expected string                               `json:"expected"`
+		Observed string                               `json:"observed"`
+		Status   TrafficTopologyResponseVersionStatus `json:"status"`
+	} `json:"version"`
+	Warnings []TopologyWarning `json:"warnings"`
+}
+
+// TrafficTopologyResponseVersionStatus defines model for TrafficTopologyResponse.Version.Status.
+type TrafficTopologyResponseVersionStatus string
+
 // ValidationResult defines model for ValidationResult.
 type ValidationResult struct {
 	IrVersion *string              `json:"irVersion,omitempty"`
@@ -1443,6 +1864,14 @@ type ListConfigObjectsParams struct {
 	Offset *Offset    `form:"offset,omitempty" json:"offset,omitempty"`
 }
 
+// BatchConfigObjectsParams defines parameters for BatchConfigObjects.
+type BatchConfigObjectsParams struct {
+	XESGWRequest BatchConfigObjectsParamsXESGWRequest `json:"X-ESGW-Request"`
+}
+
+// BatchConfigObjectsParamsXESGWRequest defines parameters for BatchConfigObjects.
+type BatchConfigObjectsParamsXESGWRequest string
+
 // DeleteConfigObjectParams defines parameters for DeleteConfigObject.
 type DeleteConfigObjectParams struct {
 	ExpectedResourceVersion *ExpectedResourceVersion             `form:"expectedResourceVersion,omitempty" json:"expectedResourceVersion,omitempty"`
@@ -1606,6 +2035,9 @@ type CreateCertificateJSONRequestBody = CreateCertificateRequest
 // ReplaceConfigDraftJSONRequestBody defines body for ReplaceConfigDraft for application/json ContentType.
 type ReplaceConfigDraftJSONRequestBody = ReplaceDraftRequest
 
+// BatchConfigObjectsJSONRequestBody defines body for BatchConfigObjects for application/json ContentType.
+type BatchConfigObjectsJSONRequestBody = ObjectBatchRequest
+
 // PutConfigObjectJSONRequestBody defines body for PutConfigObject for application/json ContentType.
 type PutConfigObjectJSONRequestBody = ConfigObject
 
@@ -1687,6 +2119,68 @@ func (a ConfigObject_Metadata) MarshalJSON() ([]byte, error) {
 	return json.Marshal(object)
 }
 
+// AsObjectBatchUpsert returns the union data inside the ObjectBatchMutation as a ObjectBatchUpsert
+func (t ObjectBatchMutation) AsObjectBatchUpsert() (ObjectBatchUpsert, error) {
+	var body ObjectBatchUpsert
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromObjectBatchUpsert overwrites any union data inside the ObjectBatchMutation as the provided ObjectBatchUpsert
+func (t *ObjectBatchMutation) FromObjectBatchUpsert(v ObjectBatchUpsert) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeObjectBatchUpsert performs a merge with any union data inside the ObjectBatchMutation, using the provided ObjectBatchUpsert
+func (t *ObjectBatchMutation) MergeObjectBatchUpsert(v ObjectBatchUpsert) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsObjectBatchDelete returns the union data inside the ObjectBatchMutation as a ObjectBatchDelete
+func (t ObjectBatchMutation) AsObjectBatchDelete() (ObjectBatchDelete, error) {
+	var body ObjectBatchDelete
+	err := json.Unmarshal(t.union, &body)
+	return body, err
+}
+
+// FromObjectBatchDelete overwrites any union data inside the ObjectBatchMutation as the provided ObjectBatchDelete
+func (t *ObjectBatchMutation) FromObjectBatchDelete(v ObjectBatchDelete) error {
+	b, err := json.Marshal(v)
+	t.union = b
+	return err
+}
+
+// MergeObjectBatchDelete performs a merge with any union data inside the ObjectBatchMutation, using the provided ObjectBatchDelete
+func (t *ObjectBatchMutation) MergeObjectBatchDelete(v ObjectBatchDelete) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t ObjectBatchMutation) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *ObjectBatchMutation) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 
@@ -1737,6 +2231,9 @@ type ServerInterface interface {
 
 	// (GET /config/objects)
 	ListConfigObjects(w http.ResponseWriter, r *http.Request, params ListConfigObjectsParams)
+
+	// (POST /config/objects/batch)
+	BatchConfigObjects(w http.ResponseWriter, r *http.Request, params BatchConfigObjectsParams)
 
 	// (DELETE /config/objects/{kind}/{name})
 	DeleteConfigObject(w http.ResponseWriter, r *http.Request, kind KindPath, name NamePath, params DeleteConfigObjectParams)
@@ -1833,6 +2330,9 @@ type ServerInterface interface {
 
 	// (GET /status/summary)
 	GetStatusSummary(w http.ResponseWriter, r *http.Request)
+
+	// (GET /status/topology)
+	GetStatusTopology(w http.ResponseWriter, r *http.Request)
 
 	// (GET /system/info)
 	GetSystemInfo(w http.ResponseWriter, r *http.Request)
@@ -2427,6 +2927,56 @@ func (siw *ServerInterfaceWrapper) ListConfigObjects(w http.ResponseWriter, r *h
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListConfigObjects(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// BatchConfigObjects operation middleware
+func (siw *ServerInterfaceWrapper) BatchConfigObjects(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params BatchConfigObjectsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-ESGW-Request" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-ESGW-Request")]; found {
+		var XESGWRequest BatchConfigObjectsParamsXESGWRequest
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-ESGW-Request", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-ESGW-Request", valueList[0], &XESGWRequest, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-ESGW-Request", Err: err})
+			return
+		}
+
+		params.XESGWRequest = XESGWRequest
+
+	} else {
+		err := fmt.Errorf("Header parameter X-ESGW-Request is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-ESGW-Request", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.BatchConfigObjects(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3634,6 +4184,26 @@ func (siw *ServerInterfaceWrapper) GetStatusSummary(w http.ResponseWriter, r *ht
 	handler.ServeHTTP(w, r)
 }
 
+// GetStatusTopology operation middleware
+func (siw *ServerInterfaceWrapper) GetStatusTopology(w http.ResponseWriter, r *http.Request) {
+
+	ctx := r.Context()
+
+	ctx = context.WithValue(ctx, SessionCookieScopes, []string{})
+
+	r = r.WithContext(ctx)
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetStatusTopology(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetSystemInfo operation middleware
 func (siw *ServerInterfaceWrapper) GetSystemInfo(w http.ResponseWriter, r *http.Request) {
 
@@ -3790,6 +4360,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("PUT "+options.BaseURL+"/config/draft", wrapper.ReplaceConfigDraft)
 	m.HandleFunc("GET "+options.BaseURL+"/config/draft/diff", wrapper.GetDraftDiff)
 	m.HandleFunc("GET "+options.BaseURL+"/config/objects", wrapper.ListConfigObjects)
+	m.HandleFunc("POST "+options.BaseURL+"/config/objects/batch", wrapper.BatchConfigObjects)
 	m.HandleFunc("DELETE "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.DeleteConfigObject)
 	m.HandleFunc("GET "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.GetConfigObject)
 	m.HandleFunc("PUT "+options.BaseURL+"/config/objects/{kind}/{name}", wrapper.PutConfigObject)
@@ -3822,6 +4393,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc("GET "+options.BaseURL+"/status/listeners", wrapper.ListStatusListeners)
 	m.HandleFunc("GET "+options.BaseURL+"/status/routes", wrapper.ListStatusRoutes)
 	m.HandleFunc("GET "+options.BaseURL+"/status/summary", wrapper.GetStatusSummary)
+	m.HandleFunc("GET "+options.BaseURL+"/status/topology", wrapper.GetStatusTopology)
 	m.HandleFunc("GET "+options.BaseURL+"/system/info", wrapper.GetSystemInfo)
 
 	return m

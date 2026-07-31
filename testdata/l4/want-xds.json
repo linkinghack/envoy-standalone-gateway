@@ -134,7 +134,7 @@
           "typed_config": {
             "@type": "type.googleapis.com/envoy.extensions.filters.udp.udp_proxy.v3.UdpProxyConfig",
             "cluster": "us/resolver",
-            "stat_prefix": "lis/dns"
+            "stat_prefix": "rt/dns/forward"
           }
         }
       ],
@@ -156,7 +156,7 @@
               "typed_config": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "cluster": "us/database",
-                "stat_prefix": "lis/mysql"
+                "stat_prefix": "rt/mysql/forward"
               }
             }
           ]
@@ -186,7 +186,7 @@
               "typed_config": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "cluster": "us/web-tls",
-                "stat_prefix": "lis/tls-passthrough"
+                "stat_prefix": "rt/tls-web/forward"
               }
             }
           ]
@@ -204,7 +204,7 @@
               "typed_config": {
                 "@type": "type.googleapis.com/envoy.extensions.filters.network.tcp_proxy.v3.TcpProxy",
                 "cluster": "us/api-tls",
-                "stat_prefix": "lis/tls-passthrough"
+                "stat_prefix": "rt/tls-api/forward"
               }
             }
           ]
@@ -223,5 +223,5 @@
   },
   "routes": {},
   "secrets": {},
-  "version": "e2f9152ddd1c"
+  "version": "51111637df5c"
 }

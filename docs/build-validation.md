@@ -76,9 +76,9 @@ cd ..
 
 - OpenAPI 类型生成
 - TypeScript 检查
-- 15 个单元测试
+- 全部 Web 单元测试
 - 生产构建
-- desktop Playwright 测试
+- desktop、窄屏、reduced-motion 与 Graph 规模 Playwright 测试
 
 如果 Playwright 报 `Executable doesn't exist`，说明当前依赖版本对应的 Chromium 尚未安装，重新执行 `npx playwright install chromium`。项目配置会显式让 `127.0.0.1` 和 `localhost` 绕过代理，避免 `all_proxy` 等开发机代理变量劫持本地 Vite 就绪探测。
 
@@ -115,7 +115,14 @@ e2e-xds: all assertions passed
 
 make e2e-static-managed
 
-这会覆盖真实 Envoy、发布、回滚、统计和 desktop 控制台。
+这会覆盖真实 Envoy、Graph 原子保存与 409、发布、回滚、真实生效拓扑、
+Endpoint health、指标和 desktop 控制台。
+
+最后验证 L4 数据面：
+
+make e2e-l4
+
+期望看到 TCP、TLS passthrough SNI、未知 SNI 拒绝和 UDP 全部通过。
 
 ## 8. Delivery job
 

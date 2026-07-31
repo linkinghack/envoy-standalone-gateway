@@ -46,6 +46,7 @@ func (a *StateAPI) Handlers() map[string]OperationHandler {
 		"listStatusClusterEndpoints": a.endpoints,
 		"listStatusRoutes":           a.routes,
 		"listStatusCerts":            a.certs,
+		"getStatusTopology":          a.topology,
 		"getStatsOverview":           a.statsOverview,
 		"listStatsSeries":            a.statsSeries,
 		"getSystemInfo":              a.systemInfo,
@@ -112,6 +113,31 @@ func (a *StateAPI) certs(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (a *StateAPI) topology(w http.ResponseWriter, r *http.Request) {
+	current, ok := a.current(w, r)
+	if !ok {
+		return
+	}
+	nodes := current.Topology.Nodes
+	if nodes == nil {
+		nodes = []state.TopologyNode{}
+	}
+	edges := current.Topology.Edges
+	if edges == nil {
+		edges = []state.TopologyEdge{}
+	}
+	warnings := current.Topology.Warnings
+	if warnings == nil {
+		warnings = []state.TopologyWarning{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"nodes": nodes, "edges": edges, "warnings": warnings, "stale": current.Stale,
+		"collectedAt": current.CollectedAt, "lastSuccessAt": current.LastSuccessAt,
+		"nodeId": current.NodeID, "ready": current.Ready, "readyStatus": current.ReadyStatus,
+		"envoy": current.Envoy, "version": current.Version,
+	})
+}
+
 func (a *StateAPI) statsOverview(w http.ResponseWriter, r *http.Request) {
 	window, ok := parseWindow(w, r)
 	if !ok {
@@ -142,8 +168,8 @@ func (a *StateAPI) statsSeries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dimension := r.URL.Query().Get("dimension")
-	if dimension != "" && dimension != "route" && dimension != "cluster" {
-		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "dimension must be route or cluster")
+	if dimension != "" && dimension != "route" && dimension != "cluster" && dimension != "listener" {
+		writeError(w, http.StatusBadRequest, "INVALID_ARGUMENT", "dimension must be route, cluster or listener")
 		return
 	}
 	limit, ok := parseSeriesLimit(w, r)

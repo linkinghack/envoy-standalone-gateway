@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'linkinghack/envoy-standalone-gateway'
+    if: github.repository == 'linkinghack/capstan-gateway'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -120,7 +120,7 @@ jobs:
             gh release create "$TAG" \
               --verify-tag \
               --draft \
-              --title "Envoy Standalone Gateway $TAG" \
+              --title "Capstan Gateway $TAG" \
               --notes-file "docs/releases/$TAG.md"
           fi
           gh release upload "$TAG" "$RUNNER_TEMP/esgw-release-a"/* --clobber
