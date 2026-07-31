@@ -10,7 +10,7 @@ Kubernetes 默认采用 T3a 同 Pod 双容器：`esgw` 负责管理 API、控制
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
   --set image.repository=ghcr.io/linkinghack/envoy-standalone-gateway \
-  --set image.tag=1.0.0
+  --set image.tag=1.0.1
 kubectl -n esgw rollout status deployment/esgw-esgw
 kubectl -n esgw port-forward service/esgw-esgw 8080:8080
 ```
@@ -27,7 +27,7 @@ kubectl -n esgw create secret generic esgw-bootstrap \
   --from-literal=initial-admin-password='replace-with-a-strong-password'
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw \
-  --set image.tag=1.0.0 \
+  --set image.tag=1.0.1 \
   --set persistence.enabled=true \
   --set persistence.size=10Gi \
   --set bootstrap.existingSecret=esgw-bootstrap \
@@ -43,7 +43,7 @@ helm upgrade --install esgw ./packaging/helm/esgw \
 ```sh
 helm upgrade --install esgw ./packaging/helm/esgw \
   --namespace esgw --create-namespace \
-  --set image.tag=1.0.0 \
+  --set image.tag=1.0.1 \
   --set-json 'disco.namespaces=["application-a","application-b"]'
 ```
 
@@ -57,10 +57,10 @@ Chart 不申请 Pod、Node、Secret、ConfigMap 或写权限。`disco.enabled=of
 
 ```sh
 kubectl create namespace esgw
-# 可直接使用 1.0.0 镜像，或替换为已加载到集群节点的私有镜像。
+# 可直接使用 1.0.1 镜像，或替换为已加载到集群节点的私有镜像。
 kubectl apply -f packaging/kubernetes/raw/esgw.yaml
 ```
 
-raw 默认使用 `emptyDir`、`:1.0.0` 正式镜像且不包含密码 Secret，适合验证安装。生产安装推荐 Helm，以便显式配置 PVC、已有 Secret、namespace RBAC、PDB 与 NetworkPolicy。
+raw 默认使用 `emptyDir`、`:1.0.1` 正式镜像且不包含密码 Secret，适合验证安装。生产安装推荐 Helm，以便显式配置 PVC、已有 Secret、namespace RBAC、PDB 与 NetworkPolicy。
 
 完整 values 和安全边界见 [`packaging/helm/esgw/README.md`](../packaging/helm/esgw/README.md)。

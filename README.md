@@ -6,6 +6,20 @@ Envoy is arguably the most capable proxy data plane in existence — yet outside
 
 **Capstan Gateway makes Envoy a first-class Nginx replacement**: a self-contained gateway you can run on a bare Linux box with systemd, in a single Docker container, or (optionally, not necessarily) in Kubernetes.
 
+## Admin console
+
+### Visual route editing
+
+![Capstan Gateway visual route editor](docs/screen_shots/route_edit_graph.png)
+
+### Live traffic topology
+
+![Capstan Gateway live traffic topology](docs/screen_shots/traffic_topology_graph.png)
+
+### Traffic metrics
+
+![Capstan Gateway traffic metrics dashboard](docs/screen_shots/traffic_metrics.png)
+
 ## Why
 
 - **Nginx-style simplicity, Envoy-grade power.** Hot config reload without dropping connections, first-class observability, HTTP/2 & HTTP/3 & gRPC native support, rich L4/L7 filters — capabilities Nginx users pay for or patch in, Envoy has built in.
@@ -40,7 +54,7 @@ A lightweight management plane (single binary + web UI) that drives one or more 
 
 [![ci](https://github.com/linkinghack/capstan-gateway/actions/workflows/ci.yaml/badge.svg)](https://github.com/linkinghack/capstan-gateway/actions/workflows/ci.yaml)
 
-✅ **v1.0.0**: xDS/static delivery, managed or external Envoy, authenticated management API/UI, systemd/Docker/Kubernetes packaging, traffic statistics, versioned publish/rollback, and optional xDS mTLS. Start with the [10-minute quickstart](docs/quickstart.md); the independently consumable gateway protocol, JSON Schema, and conformance examples are in [`protocol/`](protocol/); see [`docs/`](docs/) for operations and security guidance and [`design_docs/`](design_docs/) for design history.
+✅ **v1.0.1**: visual configuration editing, live effective-traffic topology, a more readable and spacious admin console, plus the complete v1.0.0 xDS/static delivery, packaging, publish/rollback, statistics, and optional xDS mTLS foundation. Start with the [10-minute quickstart](docs/quickstart.md); the independently consumable gateway protocol, JSON Schema, and conformance examples are in [`protocol/`](protocol/); see [`docs/`](docs/) for operations and security guidance and [`design_docs/`](design_docs/) for design history.
 
 ## Development
 

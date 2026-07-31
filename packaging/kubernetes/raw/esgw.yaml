@@ -6,10 +6,10 @@ metadata:
   name: esgw-esgw
   namespace: esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 automountServiceAccountToken: true
 ---
@@ -20,10 +20,10 @@ metadata:
   name: esgw-esgw
   namespace: esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 data:
   esgw.yaml: |
@@ -113,10 +113,10 @@ kind: ClusterRole
 metadata:
   name: esgw-esgw-esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 rules:
   - apiGroups: [""]
@@ -132,10 +132,10 @@ kind: ClusterRoleBinding
 metadata:
   name: esgw-esgw-esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 roleRef:
   apiGroup: rbac.authorization.k8s.io
@@ -153,10 +153,10 @@ metadata:
   name: esgw-esgw
   namespace: esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 spec:
   type: ClusterIP
@@ -176,10 +176,10 @@ metadata:
   name: esgw-esgw-gateway
   namespace: esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 spec:
   type: ClusterIP
@@ -199,10 +199,10 @@ metadata:
   name: esgw-esgw
   namespace: esgw
   labels:
-    helm.sh/chart: esgw-1.0.0
+    helm.sh/chart: esgw-1.0.1
     app.kubernetes.io/name: esgw
     app.kubernetes.io/instance: esgw
-    app.kubernetes.io/version: "1.0.0"
+    app.kubernetes.io/version: "1.0.1"
     app.kubernetes.io/managed-by: Helm
 spec:
   replicas: 1
@@ -218,7 +218,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: 8285a3e7fc445cf4e739e6661d520c12452f540f8a03e51ab6b727831e5ca654
+        checksum/config: 1f727e784fa946c794fe254dbf0fa0599825c9f921b3d325825f7baf84f32cbd
       labels:
         app.kubernetes.io/name: esgw
         app.kubernetes.io/instance: esgw
@@ -261,7 +261,7 @@ spec:
               readOnly: true
       containers:
         - name: esgw
-          image: "ghcr.io/linkinghack/envoy-standalone-gateway:1.0.0"
+          image: "ghcr.io/linkinghack/envoy-standalone-gateway:1.0.1"
           imagePullPolicy: IfNotPresent
           args: ["serve", "-c", "/etc/esgw/esgw.yaml"]
           ports:
