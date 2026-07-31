@@ -33,6 +33,11 @@
 - 2026-07-31：发布前 main CI 暴露最右侧 cluster 的端点按钮会被选中后出现的
   右侧检查器遮挡；在检查器的 Endpoint health 区增加同等展开/收起操作，
   mock 定向回归及完整 static-managed 真实 Envoy 链路通过。
+- 2026-07-31：三张控制台展示图压缩为 1800px 宽并加入 README；同步 Helm、
+  Kubernetes raw、部署文档与 `v1.0.1` 发布说明。main CI run `30641760288`
+  16/16 全绿后在 commit `307855c` 创建 `v1.0.1` tag；release run
+  `30642489272` 成功发布 11 个校验资产，以及同时包含 linux/amd64、
+  linux/arm64 的 `esgw` 与 `esgw-all-in-one` GHCR manifest。
 
 ## 验收
 
