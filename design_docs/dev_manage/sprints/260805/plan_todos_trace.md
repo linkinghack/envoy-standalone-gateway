@@ -30,6 +30,9 @@
   同用例单 worker 隔离复跑通过（首次可交互 2943ms、heap 76.6MB、最大 long
   task 966ms），功能与布局断言无失败。最终 512/256px 逻辑间距、1% fit view
   留白及全局字号阶梯经用户实际查看确认符合预期，冲刺收口。
+- 2026-07-31：发布前 main CI 暴露最右侧 cluster 的端点按钮会被选中后出现的
+  右侧检查器遮挡；在检查器的 Endpoint health 区增加同等展开/收起操作，
+  mock 定向回归及完整 static-managed 真实 Envoy 链路通过。
 
 ## 验收
 

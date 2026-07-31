@@ -203,7 +203,14 @@ export default function RuntimeTopologyWorkspace({topology, metricProvider, metr
 
       {selectedNode || selectedEdge ? <div className="relative lg:absolute lg:inset-y-4 lg:right-4 lg:z-20 lg:w-[320px] lg:overflow-auto lg:rounded-lg lg:border lg:border-line lg:shadow-xl">
         <Button className="absolute right-2 top-2 z-20 bg-white" variant="ghost" size="icon" aria-label="Close topology inspector" onClick={clearSelection}><X size={16} /></Button>
-        <TopologyInspector node={selectedNode} edge={selectedEdge} metricProvider={metricProvider} metricsPending={metricsPending} />
+        <TopologyInspector
+          node={selectedNode}
+          edge={selectedEdge}
+          metricProvider={metricProvider}
+          metricsPending={metricsPending}
+          endpointsExpanded={selectedNode ? expandedClusters.has(selectedNode.id) : false}
+          onToggleEndpoints={selectedNode?.kind === "cluster" ? () => toggleEndpoints(selectedNode.id) : undefined}
+        />
       </div> : <p className="pointer-events-none absolute bottom-3 right-3 hidden rounded-md bg-white/90 px-2.5 py-1.5 text-xs text-muted lg:block">Drag nodes to arrange this view · select an item for evidence</p>}
     </div>
   </section>;
@@ -249,7 +256,7 @@ function RuntimeEdge(props: EdgeProps<CanvasEdge>) {
   ><span className="block truncate font-mono text-xs font-medium text-ink">{label}</span></button> : null}</EdgeLabelRenderer></>;
 }
 
-function TopologyInspector({node, edge, metricProvider, metricsPending}: {node?: TopologyNode; edge?: TopologyEdge; metricProvider: TopologyMetricProvider; metricsPending: boolean}) {
+function TopologyInspector({node, edge, metricProvider, metricsPending, endpointsExpanded, onToggleEndpoints}: {node?: TopologyNode; edge?: TopologyEdge; metricProvider: TopologyMetricProvider; metricsPending: boolean; endpointsExpanded: boolean; onToggleEndpoints?: () => void}) {
   if (edge) return <EdgeInspector edge={edge} />;
   if (!node) return <aside className="bg-white p-5"><p className="eyebrow text-muted">Evidence inspector</p><h2 className="mt-2 text-xl font-semibold">Select observed traffic</h2><p className="mt-3 text-sm leading-6 text-muted">Choose a node or its labeled Route edge to inspect the exact Envoy resource path, owner identity, match conditions, configured weight, health and semantic metrics.</p><div className="mt-6 border-t border-line pt-5"><p className="text-sm font-semibold">What this graph means</p><ul className="mt-3 grid gap-2 text-xs leading-5 text-muted"><li>Every relationship comes from the current Envoy Admin snapshot.</li><li>Route labels show the condition Envoy evaluates in priority order.</li><li>Metric values join through explicit resource references; backend edges never invent QPS.</li></ul></div></aside>;
   const snapshot = metricProvider.getMetrics(node.metricRefs ?? []);
@@ -259,7 +266,7 @@ function TopologyInspector({node, edge, metricProvider, metricsPending}: {node?:
       <section><p className="text-sm font-semibold">Admin evidence</p><dl className="mt-3 grid gap-3 text-xs"><Evidence label="Node ID" value={node.id} /><Evidence label="Resource path" value={node.resourcePath ?? "Not reported"} /><Evidence label="Summary" value={node.summary ?? "—"} /></dl></section>
       <section className="border-t border-line pt-5"><p className="text-sm font-semibold">Canonical owner</p>{node.owner ? <><p className="mt-2 font-mono text-xs">{node.owner.kind}/{node.owner.name}</p><Link className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-md bg-ink px-3 text-xs font-semibold text-white" to={`/configuration?kind=${encodeURIComponent(node.owner.kind)}&name=${encodeURIComponent(node.owner.name)}`}>Open configuration <ExternalLink size={13} /></Link></> : <p className="mt-2 text-xs leading-5 text-muted">No gateway protocol object owns this native Envoy resource. It remains visible as runtime evidence.</p>}</section>
       <section className="border-t border-line pt-5"><div className="flex items-center justify-between gap-3"><p className="text-sm font-semibold">Live metric overlay</p>{metricsPending ? <span className="text-xs text-muted">refreshing…</span> : null}</div><MetricDetails metrics={snapshot} /><p className="mt-3 text-xs leading-5 text-muted">{snapshot.sampledAt ? `Latest semantic sample ${formatTime(snapshot.sampledAt)}` : "No matching semantic series has been observed yet."}{snapshot.reset ? " A counter reset gap is present." : ""}</p></section>
-      {node.endpoints?.length ? <section className="border-t border-line pt-5"><p className="text-sm font-semibold">Endpoint health</p><div className="mt-3 grid gap-2">{node.endpoints.map((endpoint) => <div key={`${endpoint.address}:${endpoint.port}`} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs"><HealthDot health={endpoint.health} /><span className="font-mono">{endpoint.address}:{endpoint.port}</span><span className="ml-auto text-muted">{endpoint.health}</span></div>)}</div></section> : null}
+      {node.endpoints?.length ? <section className="border-t border-line pt-5"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold">Endpoint health</p>{onToggleEndpoints ? <Button variant="secondary" size="sm" aria-expanded={endpointsExpanded} onClick={onToggleEndpoints}><Boxes size={14} /> {endpointsExpanded ? "Hide" : "Show"} {node.endpoints.length} endpoint{node.endpoints.length === 1 ? "" : "s"} in graph</Button> : null}</div><div className="mt-3 grid gap-2">{node.endpoints.map((endpoint) => <div key={`${endpoint.address}:${endpoint.port}`} className="flex items-center gap-2 rounded-md border border-line px-3 py-2 text-xs"><HealthDot health={endpoint.health} /><span className="font-mono">{endpoint.address}:{endpoint.port}</span><span className="ml-auto text-muted">{endpoint.health}</span></div>)}</div></section> : null}
     </div>
   </aside>;
 }

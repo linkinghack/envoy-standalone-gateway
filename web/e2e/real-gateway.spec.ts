@@ -81,8 +81,8 @@ test("real Graph saves, validates, publishes and resolves to Envoy topology metr
   await expect(page.getByRole("button", {name: /Route condition:.*gateway\.test/}).first()).toBeVisible({timeout: 20_000});
   await expect(page.getByText("us/echo", {exact: true}).first()).toBeVisible();
   await page.getByText("us/echo", {exact: true}).first().click();
-  await expect(page.getByRole("button", {name: /Show 1 endpoint/})).toBeVisible();
-  await page.getByRole("button", {name: /Show 1 endpoint/}).click();
+  await expect(page.getByRole("button", {name: "Show 1 endpoint in graph"})).toBeVisible();
+  await page.getByRole("button", {name: "Show 1 endpoint in graph"}).click();
   const endpointNode = page.locator('article[aria-roledescription="traffic topology node"]')
     .filter({hasText: /^endpoint/});
   await expect(endpointNode).toBeVisible();

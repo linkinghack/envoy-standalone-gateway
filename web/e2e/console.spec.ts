@@ -113,9 +113,9 @@ test("effective topology exposes labeled route flow, metrics, evidence and endpo
   await expect(page.getByText("x-tenant=shop", {exact: true})).toBeVisible();
   await expect(page.getByText("This edge does not claim synthetic QPS.")).toBeVisible();
   await page.getByRole("button", {name: "Close topology inspector"}).click();
-  await page.getByRole("button", {name: "Show 1 endpoint"}).click();
-  await expect(page.getByText("10.0.0.8:8080").first()).toBeVisible();
   await page.getByText("us/catalog", {exact: true}).first().click();
+  await page.getByRole("button", {name: "Show 1 endpoint in graph"}).click();
+  await expect(page.getByText("10.0.0.8:8080").first()).toBeVisible();
   await expect(page.getByRole("link", {name: "Open configuration"})).toHaveAttribute("href", "/configuration?kind=Upstream&name=catalog");
   await expect(page.getByText("11.0 2xx").first()).toBeVisible();
   if (process.env.ESGW_TOPOLOGY_SCREENSHOT) {
