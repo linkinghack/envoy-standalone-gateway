@@ -87,10 +87,29 @@ test("effective topology exposes labeled route flow, metrics, evidence and endpo
 
   await page.goto("/topology");
   await expect(page.getByRole("heading", {name: "Effective traffic topology"})).toBeVisible();
+  await expect(page.getByLabel("Effective traffic graph observed from Envoy")).toBeVisible();
+  await expect(page.getByRole("button", {name: "Auto layout"})).toBeDisabled();
+  const listenerNode = page.locator(".react-flow__node").filter({hasText: "lis/public"});
+  const listenerBox = await listenerNode.boundingBox();
+  if (!listenerBox) throw new Error("runtime topology listener did not render");
+  await page.mouse.move(listenerBox.x + listenerBox.width / 2, listenerBox.y + listenerBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(listenerBox.x + listenerBox.width / 2 + 64, listenerBox.y + listenerBox.height / 2 + 32, {steps: 4});
+  const movingListenerBox = await listenerNode.boundingBox();
+  expect(movingListenerBox?.x).toBeGreaterThan(listenerBox.x + 32);
+  expect(movingListenerBox?.y).toBeGreaterThan(listenerBox.y + 16);
+  await page.mouse.up();
+  await expect(page.getByRole("button", {name: "Auto layout"})).toBeEnabled();
+  await page.getByRole("button", {name: "Auto layout"}).click();
+  await expect(page.getByRole("button", {name: "Auto layout"})).toBeDisabled();
+  const resetListenerBox = await listenerNode.boundingBox();
+  expect(Math.abs((resetListenerBox?.x ?? 0) - listenerBox.x)).toBeLessThan(3);
+  expect(Math.abs((resetListenerBox?.y ?? 0) - listenerBox.y)).toBeLessThan(3);
   await expect(page.getByRole("button", {name: /Route condition: host shop\.example\.test, methods GET POST/})).toBeVisible();
   await page.getByRole("button", {name: /Route condition: host shop\.example\.test, methods GET POST/}).click();
   await expect(page.getByText("x-tenant=shop", {exact: true})).toBeVisible();
   await expect(page.getByText("This edge does not claim synthetic QPS.")).toBeVisible();
+  await page.getByRole("button", {name: "Close topology inspector"}).click();
   await page.getByRole("button", {name: "Show 1 endpoint"}).click();
   await expect(page.getByText("10.0.0.8:8080").first()).toBeVisible();
   await page.getByText("us/catalog", {exact: true}).first().click();
@@ -216,7 +235,7 @@ test("graph workspaces use semantic lists on narrow reduced-motion screens", asy
   await page.route(/\/api\/v1\/stats\/series(?:\?.*)?$/, async (route) => await route.fulfill({status: 200, contentType: "application/json", body: JSON.stringify({items: [], total: 0, window: "15m0s"})}));
   await page.goto("/topology");
   await expect(page.getByLabel("Traffic topology list")).toBeVisible();
-  await expect(page.getByLabel("Read-only effective traffic graph observed from Envoy")).toBeHidden();
+  await expect(page.getByLabel("Effective traffic graph observed from Envoy")).toBeHidden();
   await page.getByLabel("Traffic topology list").getByRole("button", {name: /mobile/}).click();
   await expect(page.getByText("Admin evidence")).toBeVisible();
 });

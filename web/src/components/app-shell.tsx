@@ -54,7 +54,7 @@ export function AppShell({children}: {children: ReactNode}) {
         </div>
       </div>
     </aside>
-    <main className="canvas-grid min-w-0 px-4 py-7 md:px-8 md:py-10 xl:px-12 xl:py-12">{children}</main>
+    <main className="canvas-grid min-w-0 px-4 py-6 md:px-8 md:py-8">{children}</main>
   </div>;
 }
 

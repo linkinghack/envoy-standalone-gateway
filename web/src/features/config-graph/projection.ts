@@ -86,7 +86,7 @@ function configNodeLane(node: ConfigNode): number {
 
 function configNodeSize(node: ConfigNode, object?: ConfigObject): {width: number; height: number} {
   const ruleCount = node.role === "route" ? records(object?.spec.rules).length : 0;
-  return {width: 252, height: 112 + ruleCount * 45};
+  return {width: 224, height: 88 + ruleCount * 43};
 }
 
 function projectRoute(route: ConfigObject, byKey: Map<string, ConfigObject>, nodes: ConfigNode[], edges: ConfigEdge[], warnings: string[]) {

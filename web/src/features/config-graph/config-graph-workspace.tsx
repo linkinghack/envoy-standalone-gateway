@@ -18,7 +18,7 @@ import {
   type ReactFlowInstance,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import {ArrowDown, ArrowUp, Braces, Cable, Check, ChevronRight, CircleDot, Network, Plus, Redo2, Save, Search, Trash2, Undo2, WandSparkles} from "lucide-react";
+import {ArrowDown, ArrowUp, Braces, Cable, Check, ChevronRight, CircleDot, Network, Plus, Redo2, Save, Search, Trash2, Undo2, WandSparkles, X} from "lucide-react";
 import {memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent} from "react";
 import {Badge} from "../../components/ui/badge";
 import {Button} from "../../components/ui/button";
@@ -231,8 +231,8 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
     {localError ? <div className="flex flex-wrap items-start gap-2 border-b border-red-800/20 bg-red-50 px-4 py-3 text-sm text-red-900" role="alert"><CircleDot size={15} className="mt-0.5 shrink-0" /><span className="min-w-0 flex-1">{conflict ? "The saved draft changed elsewhere. Your local graph is preserved and has not overwritten it. " : null}{localError}</span>{conflict ? <><button className="text-xs underline" onClick={downloadChangeSummary}>Download changes</button><button className="text-xs underline" onClick={() => window.location.reload()}>Reload saved draft</button></> : null}<button className="text-xs underline" onClick={() => setLocalError("")}>Dismiss</button></div> : null}
     {model.warnings.length ? <div className="border-b border-warning/30 bg-amber-50 px-4 py-2 text-xs text-amber-950" role="status">{model.warnings.length} unresolved reference{model.warnings.length === 1 ? "" : "s"} in the working draft. Select affected objects for details.</div> : null}
 
-    <div className="relative grid min-h-[720px] xl:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0 border-b border-line xl:border-b-0 xl:border-r">
+    <div className="relative min-h-[800px]">
+      <div className="min-w-0 border-b border-line lg:border-b-0">
         <div className="flex flex-wrap items-end gap-2 border-b border-line bg-canvas/55 p-3">
           <label className="grid gap-1 text-xs font-semibold text-muted"><span>Object type</span><select className="min-h-9 rounded-md border border-line bg-white px-2 text-sm text-ink" value={newKind} onChange={(event) => setNewKind(event.target.value as ConfigKind)}>{editorKinds.map((kind) => <option key={kind}>{kind}</option>)}</select></label>
           <Field label="Object name"><Input className="!min-h-9" value={newName} onChange={(event) => setNewName(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") create(); }} placeholder="orders-api" /></Field>
@@ -240,7 +240,7 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
           <p className="ml-auto max-w-sm text-xs leading-5 text-muted">Drag traffic handles to connect. Moving a node changes only this canvas layout.</p>
         </div>
 
-        <div className="hidden h-[650px] bg-canvas lg:block">
+        <div className="hidden h-[720px] bg-canvas lg:block">
           {model.nodes.length ? <ReactFlow<CanvasNode, CanvasEdge>
             nodes={canvasNodes}
             edges={visible.edges}
@@ -284,7 +284,8 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
         </div>
       </div>
 
-      <div className="lg:absolute lg:inset-y-4 lg:right-4 lg:z-20 lg:w-[380px] lg:overflow-auto lg:rounded-lg lg:border lg:border-line lg:shadow-xl xl:static xl:w-auto xl:overflow-visible xl:rounded-none xl:border-0 xl:shadow-none">
+      {selectedNode || selectedEdge ? <div className="relative lg:absolute lg:bottom-4 lg:right-4 lg:top-20 lg:z-20 lg:w-[340px] lg:overflow-auto lg:rounded-lg lg:border lg:border-line lg:shadow-xl">
+        <Button className="absolute right-2 top-2 z-20 bg-white" variant="ghost" size="icon" aria-label="Close graph inspector" onClick={clearSelection}><X size={16} /></Button>
         <GraphInspector
           model={model}
           node={selectedNode}
@@ -297,7 +298,7 @@ export default function ConfigGraphWorkspace({objects, resourceVersion, schemas,
           selectNode={selectNode}
           onNotice={onNotice}
         />
-      </div>
+      </div> : null}
     </div>
   </section>;
 }
@@ -330,8 +331,8 @@ function graphElements(model: EditorGraphModel, search: string, showDependencies
     label: edge.label.primary,
     ariaLabel: edge.label.ariaLabel,
     focusable: true,
-    markerEnd: {type: MarkerType.ArrowClosed, width: 16, height: 16, color: edgeColor(edge.kind)},
-    style: {stroke: edgeColor(edge.kind), strokeWidth: edge.kind === "policy-attachment" ? 1.2 : 1.8, strokeDasharray: edge.participatesInLayout ? undefined : "5 4"},
+    markerEnd: {type: MarkerType.ArrowClosed, width: 12, height: 12, color: edgeColor(edge.kind)},
+    style: {stroke: edgeColor(edge.kind), strokeWidth: edge.kind === "policy-attachment" ? 1 : 1.4, strokeDasharray: edge.participatesInLayout ? undefined : "5 4"},
   }));
   return {nodes, edges};
 }
@@ -342,21 +343,21 @@ const ConfigCanvasNode = memo(function ConfigCanvasNode({data, selected}: NodePr
   const trafficSource = config.role === "listener" || (config.role === "route" && !rules.length);
   const policyTarget = ["gateway", "listener", "route"].includes(config.role);
   const dependencySource = config.role === "policy" || config.role === "certificate";
-  return <article className={`w-[252px] rounded-lg bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
+  return <article className={`w-[224px] rounded-md bg-white ${selected ? "ring-2 ring-signal" : "border border-line"} shadow-[0_2px_8px_rgb(15_23_42_/_0.08)]`} aria-label={`${config.role} ${config.label}. ${config.summary}`}>
     {trafficTarget ? <Handle type="target" position={Position.Left} id="traffic-in" className="!h-3 !w-3 !border-2 !border-white !bg-signal" /> : null}
     {policyTarget ? <Handle type="target" position={Position.Top} id="policy" className="!h-2.5 !w-2.5 !border-2 !border-white !bg-violet-600" /> : null}
-    <header className="flex items-center gap-2 border-b border-line px-3 py-2">
-      <span className="h-2.5 w-2.5 rounded-full" style={{background: nodeColor(config.role)}} />
-      <span className="text-[.68rem] font-semibold uppercase tracking-[.08em] text-muted">{config.role}</span>
+    <header className="flex items-center gap-2 border-b border-line px-2.5 py-1.5">
+      <span className="h-2 w-2 rounded-full" style={{background: nodeColor(config.role)}} />
+      <span className="text-[.64rem] font-semibold uppercase tracking-[.06em] text-muted">{config.role}</span>
       {config.inlinePolicyCount ? <span className="ml-auto rounded-full bg-violet-50 px-2 py-0.5 text-[.64rem] font-medium text-violet-800">{config.inlinePolicyCount} inline</span> : null}
     </header>
-    <div className="px-3 py-3">
-      <h3 className="truncate font-mono text-sm font-medium text-ink">{config.label}</h3>
-      <p className="mt-1 text-xs leading-5 text-muted">{config.summary}</p>
+    <div className="px-2.5 py-2">
+      <h3 className="truncate font-mono text-[.8rem] font-medium text-ink">{config.label}</h3>
+      <p className="mt-0.5 truncate text-[.68rem] leading-4 text-muted">{config.summary}</p>
     </div>
     {rules.length ? <div className="border-t border-line">
-      {rules.map((rule) => <div key={rule.id} className="relative border-b border-line/70 px-3 py-2 last:border-b-0">
-        <p className="truncate text-xs font-medium">{rule.name}</p><p className="mt-0.5 truncate font-mono text-[.64rem] text-muted">{rule.summary}</p>
+      {rules.map((rule) => <div key={rule.id} className="relative border-b border-line/70 px-2.5 py-1.5 last:border-b-0">
+        <p className="truncate text-[.7rem] font-medium">{rule.name}</p><p className="mt-0.5 truncate font-mono text-[.6rem] text-muted">{rule.summary}</p>
         <Handle type="source" position={Position.Right} id={rule.id} className="!h-3 !w-3 !border-2 !border-white !bg-signal" />
         <Handle type="target" position={Position.Left} id={`${rule.id}:policy`} className="!h-2.5 !w-2.5 !border-2 !border-white !bg-violet-600" />
       </div>)}
@@ -371,13 +372,13 @@ const ConditionEdge = memo(function ConditionEdge(props: EdgeProps<CanvasEdge>) 
   const config = props.data?.config;
   return <><BaseEdge path={path} markerEnd={props.markerEnd} style={props.style} /><EdgeLabelRenderer>{config ? <button
     type="button"
-    className="nodrag nopan max-w-[190px] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-white/95 px-2 py-1 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
+    className="nodrag nopan max-w-[160px] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-white/95 px-1.5 py-0.5 text-left shadow-[0_1px_4px_rgb(15_23_42_/_0.12)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-signal"
     style={{position: "absolute", transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, pointerEvents: "all"}}
     aria-label={config.label.ariaLabel}
     title={config.label.ariaLabel}
     onClick={() => props.data?.onSelect(config.id)}
     onFocus={() => props.data?.onSelect(config.id)}
-  ><span className="block truncate font-mono text-[.68rem] font-medium text-ink">{config.label.primary}</span>{config.label.secondary ? <span className="mt-0.5 block truncate text-[.62rem] text-muted">{config.label.secondary}</span> : null}</button> : null}</EdgeLabelRenderer></>;
+  ><span className="block truncate font-mono text-[.62rem] font-medium text-ink">{config.label.primary}</span>{config.label.secondary ? <span className="block truncate text-[.58rem] text-muted">{config.label.secondary}</span> : null}</button> : null}</EdgeLabelRenderer></>;
 });
 
 const nodeTypes = {config: ConfigCanvasNode};

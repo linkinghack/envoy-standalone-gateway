@@ -64,10 +64,11 @@ describe("configuration graph workspace", () => {
     const publicHTTP = screen.getAllByRole("button").find((button) => button.textContent?.startsWith("public-httplistener"));
     if (!publicHTTP) throw new Error("public-http fallback node missing");
     await user.click(publicHTTP);
+    expect(screen.getByRole("button", {name: "Close graph inspector"})).toBeVisible();
     fireEvent.keyDown(workspace, {key: "Delete"});
     expect(screen.getByText("Delete Listener/public-http?")).toBeVisible();
     fireEvent.keyDown(workspace, {key: "Escape"});
-    expect(screen.getByRole("heading", {name: "Select a graph object"})).toBeVisible();
+    expect(screen.queryByRole("button", {name: "Close graph inspector"})).not.toBeInTheDocument();
     expect(screen.getByLabelText("Configuration graph list fallback")).toBeInTheDocument();
   });
 
