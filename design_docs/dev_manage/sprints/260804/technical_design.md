@@ -45,4 +45,3 @@ endpoint 操作区估算高度。
 - workspace 单测覆盖检查器按需出现/关闭。
 - Playwright 覆盖运行时节点在 `pointerup` 前实时移动和自动布局恢复。
 - 执行 Web typecheck、完整 unit、production build 和图相关定向 e2e。
-
