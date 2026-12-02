@@ -1,4 +1,4 @@
-# Capstan Gateway
+# Envoy Standalone Gateway
 
 **A general-purpose standalone API gateway & reverse proxy based on Envoy, with a professional admin UI.**
 
