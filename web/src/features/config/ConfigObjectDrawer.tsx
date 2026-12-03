@@ -49,13 +49,17 @@ export function ConfigObjectDrawer({
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [conflictDetected, setConflictDetected] = useState(false);
 
+  const hasForm = Boolean(renderForm);
+  const initialObjectKey = initialObject ? `${initialObject.kind}:${initialObject.metadata.name}` : "";
+
   useEffect(() => {
     if (!open) return;
+    let cancelled = false;
     setSaveError(null);
     setDiagnostics([]);
     setConflictDetected(false);
     setConfirmDelete(false);
-    setMode(renderForm ? "form" : "yaml");
+    setMode(hasForm ? "form" : "yaml");
 
     if (initialObject) {
       setYamlText(objectToYaml(initialObject));
@@ -63,17 +67,23 @@ export function ConfigObjectDrawer({
       api
         .getConfigObjectYaml(kind, initialObject.metadata.name)
         .then((raw) => {
-          setYamlText(raw);
+          if (!cancelled) setYamlText(raw);
         })
         .catch(() => {
-          // Fallback to serialized JSON object if raw YAML fetch fails
-          setYamlText(objectToYaml(initialObject));
+          if (!cancelled) setYamlText(objectToYaml(initialObject));
         })
-        .finally(() => setLoadingYaml(false));
+        .finally(() => {
+          if (!cancelled) setLoadingYaml(false);
+        });
     } else {
+      setLoadingYaml(false);
       setYamlText(createDefaultObjectYaml(kind));
     }
-  }, [open, kind, initialObject, renderForm]);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, kind, initialObjectKey, hasForm]);
 
   const parsed = useMemo(() => parseConfigObjectYaml(yamlText), [yamlText]);
 

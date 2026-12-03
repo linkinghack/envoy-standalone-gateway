@@ -3,7 +3,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import { ShieldCheck, Lock, Server, ArrowRight } from "lucide-react";
 import { api, ApiError } from "@/api/client";
 import { useAuth } from "./AuthContext";
-import { AlertBanner, Button, Card, CardContent, FieldError, Input, Label } from "@/components/ui/primitives";
+import { AlertBanner, Button, Card, CardContent, FieldError, Input, Label, PageLoading } from "@/components/ui/primitives";
 import { formatDateTime } from "@/lib/format";
 
 function AuthShell({
@@ -67,15 +67,21 @@ function AuthShell({
 }
 
 export function SetupPage() {
-  const { needsBootstrap, session, setSession } = useAuth();
+  const { loading, needsBootstrap, session, setSession, bootstrap } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const { bootstrap } = useAuth();
 
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <PageLoading label="正在检查初始化状态..." />
+      </div>
+    );
+  }
   if (session) return <Navigate to="/" replace />;
   if (!needsBootstrap) return <Navigate to="/login" replace />;
 
@@ -173,13 +179,20 @@ export function SetupPage() {
 }
 
 export function LoginPage() {
-  const { needsBootstrap, session, setSession } = useAuth();
+  const { loading, needsBootstrap, session, setSession } = useAuth();
   const navigate = useNavigate();
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-canvas">
+        <PageLoading label="正在检查登录状态..." />
+      </div>
+    );
+  }
   if (needsBootstrap) return <Navigate to="/setup" replace />;
   if (session) return <Navigate to="/" replace />;
 
